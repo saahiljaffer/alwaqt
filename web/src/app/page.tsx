@@ -1,39 +1,36 @@
 'use client'
-import 'dayjs/locale/ar'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/20/solid'
-import { CalendarDaysIcon, XMarkIcon } from '@heroicons/react/24/outline'
+import { XMarkIcon } from '@heroicons/react/24/outline'
 import clsx from 'clsx'
+import Script from 'next/script'
+import {
+  eventsOnDay,
+  googleClientId,
+  type CalendarEvent,
+} from '@/lib/google-calendar'
+import { useGoogleCalendar } from '@/lib/use-google-calendar'
 import dayjs from 'dayjs'
 import advancedFormat from 'dayjs/plugin/advancedFormat'
 import isSameOrAfter from 'dayjs/plugin/isSameOrAfter'
 import isSameOrBefore from 'dayjs/plugin/isSameOrBefore'
 import localizedFormat from 'dayjs/plugin/localizedFormat'
-import preParsePostFormat from 'dayjs/plugin/preParsePostFormat'
 import customParseFormat from 'dayjs/plugin/customParseFormat'
-import hijri from '@/lib/hijri'
+import hijri, { hijriMonthBounds } from '@/lib/hijri'
 import {
   Dialog,
   DialogBackdrop,
   DialogPanel,
   DialogTitle,
-} from '@headlessui/react'
-import {
-  Popover,
-  PopoverButton,
-  PopoverPanel,
   Menu,
   MenuButton,
   MenuItem,
   MenuItems,
 } from '@headlessui/react'
 
-import { Bars3Icon, BellIcon } from '@heroicons/react/24/outline'
-
 dayjs.extend(customParseFormat)
 dayjs.extend(localizedFormat)
-dayjs.extend(preParsePostFormat)
 dayjs.extend(isSameOrBefore)
 dayjs.extend(isSameOrAfter)
 dayjs.extend(advancedFormat)
@@ -48,7 +45,7 @@ type Holiday = {
 }
 
 type Day = {
-  hijriDate: string
+  hijriDay: number | null
   englishDate: string
   isCurrentMonth: boolean
   isToday: boolean
@@ -313,14 +310,15 @@ const generateCalendarArray = (startDate: any, endDate: any, month: number) => {
     date.isSameOrBefore(endDate);
     date = date.add(1, 'day')
   ) {
-    let dateObject = date.locale('ar').format('iYYYY-iMM-iD')
-    let englishDate = date.format('YYYY-MM-D')
+    const dayOfMonth = date.iDay()
+    const hijriDay = Number.isFinite(dayOfMonth) ? dayOfMonth : null
+    let englishDate = date.format('YYYY-MM-DD')
 
     let isCurrentMonth = false,
       isToday = false,
       color: string | undefined
 
-    if (date.iMonth() === month - 1) {
+    if (hijriDay !== null && date.iMonth() === month - 1) {
       isCurrentMonth = true
     }
 
@@ -332,7 +330,7 @@ const generateCalendarArray = (startDate: any, endDate: any, month: number) => {
       ?.color
 
     days.push({
-      hijriDate: dateObject,
+      hijriDay,
       englishDate,
       isCurrentMonth,
       isToday,
@@ -366,29 +364,29 @@ function PrayerTimes({ date }: { date?: string }) {
   }, [date])
 
   return (
-    <ul className="flex justify-between gap-4 md:gap-8">
+    <ul className="grid grid-cols-3 gap-4 sm:grid-cols-6">
       <li className="text-center">
-        <p className="font-medium">إمساك</p>
+        <p className="font-medium">Imsak</p>
         <p>{times.imsak}</p>
       </li>
       <li className="text-center">
-        <p className="font-medium">الفجر</p>
+        <p className="font-medium">Fajr</p>
         <p>{times.fajr}</p>
       </li>
       <li className="text-center">
-        <p className="font-medium">الشروق</p>
+        <p className="font-medium">Sunrise</p>
         <p>{times.sunrise}</p>
       </li>
       <li className="text-center">
-        <p className="font-medium">الظهر</p>
+        <p className="font-medium">Dhuhr</p>
         <p>{times.dhuhr}</p>
       </li>
       <li className="text-center">
-        <p className="font-medium">غروب</p>
+        <p className="font-medium">Sunset</p>
         <p>{times.sunset}</p>
       </li>
       <li className="text-center">
-        <p className="font-medium">المغرب</p>
+        <p className="font-medium">Maghrib</p>
         <p>{times.maghrib}</p>
       </li>
     </ul>
@@ -399,15 +397,27 @@ function MonthView({
   startDate,
   endDate,
   month,
+  todayJump,
+  calendarEvents,
 }: {
   startDate: any
   endDate: any
   month: number
+  todayJump: number
+  calendarEvents: CalendarEvent[]
 }) {
   const [days, setDays] = useState<Day[]>([])
   useEffect(() => {
     setDays(generateCalendarArray(startDate, endDate, month))
   }, [startDate, endDate, setDays, month])
+  const todayCell = useRef<HTMLButtonElement>(null)
+  const completedJump = useRef(0)
+  useEffect(() => {
+    if (todayJump !== completedJump.current && todayCell.current) {
+      todayCell.current.scrollIntoView({ block: 'center' })
+      completedJump.current = todayJump
+    }
+  }, [days, todayJump])
   const [selectedDay, setSelectedDay] = useState<Day | undefined>()
   const [open, setOpen] = useState(false)
 
@@ -443,61 +453,99 @@ function MonthView({
             'grid w-full grid-cols-7 gap-px',
           )}
         >
-          {days.map((day: any) => (
-            <button
-              key={day.englishDate}
-              className={clsx(
-                day.isCurrentMonth && day.color !== '10' && day.color !== '11'
-                  ? 'bg-white'
-                  : 'bg-slate-50 text-slate-500',
-                day.color === '10' && 'bg-teal-600 font-semibold text-white',
-                day.color === '11' && 'bg-slate-600 font-semibold text-white',
-                'relative flex w-full cursor-pointer flex-col justify-start text-start disabled:cursor-default',
-              )}
-              onClick={() => {
-                setSelectedDay(day)
-                setOpen(true)
-              }}
-            >
-              <time
-                dateTime={day.date}
+          {days.map((day) => {
+            const personalEvents = eventsOnDay(calendarEvents, day.englishDate)
+            return (
+              <button
+                key={day.englishDate}
+                ref={day.isToday && day.isCurrentMonth ? todayCell : undefined}
+                disabled={day.hijriDay === null}
                 className={clsx(
-                  day.isToday && 'bg-indigo-600 py-2 font-semibold text-white',
-                  'w-full px-2 pt-2 text-end leading-5 sm:flex sm:justify-between sm:px-3',
+                  day.isCurrentMonth && day.color !== '10' && day.color !== '11'
+                    ? 'bg-white'
+                    : 'bg-slate-50 text-slate-500',
+                  day.color === '10' && 'bg-teal-600 font-semibold text-white',
+                  day.color === '11' && 'bg-slate-600 font-semibold text-white',
+                  'relative flex w-full cursor-pointer flex-col justify-start text-start disabled:cursor-default',
                 )}
+                onClick={() => {
+                  setSelectedDay(day)
+                  setOpen(true)
+                }}
               >
-                <p>{day.hijriDate.split('-').pop()}</p>
-                <p>{day.englishDate.split('-').pop()}</p>
-              </time>
-              {day.events.length > 0 && (
-                <ol className="hidden px-3 py-2 sm:block">
-                  {day.events.slice(0, 2).map((event: any) => (
-                    <li key={event.title}>
-                      <a href={event.href} className="group flex">
-                        <p className="flex-auto font-medium leading-4">
-                          {event.title}
-                        </p>
-                        <time
-                          dateTime={event.datetime}
-                          className="ml-3 hidden flex-none xl:block"
-                        >
-                          {event.time}
-                        </time>
-                      </a>
-                    </li>
-                  ))}
-                  {day.events.length > 2 && (
-                    <li className="text-slate-500">
-                      + {day.events.length - 2} more
-                    </li>
-                  )}
-                </ol>
-              )}
-            </button>
-          ))}
+                <time
+                  dateTime={day.englishDate}
+                  className="flex w-full flex-col items-end gap-0.5 px-1 pt-2 leading-5 sm:px-3"
+                >
+                  <span
+                    className={clsx(
+                      'inline-flex h-8 w-8 items-center justify-center rounded-full text-base font-semibold sm:h-9 sm:w-9',
+                      day.isToday &&
+                        'bg-olive-300 text-black ring-1 ring-white/80',
+                    )}
+                  >
+                    {day.isToday && <span className="sr-only">Today, </span>}
+                    {day.hijriDay}
+                  </span>
+                  <span className="w-8 text-center text-xs opacity-80 sm:w-9">
+                    {Number(day.englishDate.slice(-2))}
+                  </span>
+                </time>
+                {day.events.length > 0 && (
+                  <ol className="hidden px-3 py-2 sm:block">
+                    {day.events.slice(0, 2).map((event: any) => (
+                      <li key={event.title}>
+                        <a href={event.href} className="group flex">
+                          <p className="flex-auto font-medium leading-4">
+                            {event.title}
+                          </p>
+                          <time
+                            dateTime={event.datetime}
+                            className="ml-3 hidden flex-none xl:block"
+                          >
+                            {event.time}
+                          </time>
+                        </a>
+                      </li>
+                    ))}
+                    {day.events.length > 2 && (
+                      <li className="text-slate-500">
+                        + {day.events.length - 2} more
+                      </li>
+                    )}
+                  </ol>
+                )}
+                {personalEvents.length > 0 && (
+                  <span className="mt-1 block w-full min-w-0 px-1 sm:px-3">
+                    <span className="rounded bg-sky-100 px-1 text-sky-900 sm:hidden">
+                      {personalEvents.length}
+                      <span className="sr-only"> Google Calendar events</span>
+                    </span>
+                    <span className="hidden truncate rounded bg-sky-100 px-1 text-sky-900 sm:block">
+                      {personalEvents[0].title}
+                    </span>
+                    {personalEvents.length > 1 && (
+                      <span className="hidden sm:block">
+                        + {personalEvents.length - 1} more
+                      </span>
+                    )}
+                  </span>
+                )}
+              </button>
+            )
+          })}
         </div>
       </div>
-      <Modal selectedDay={selectedDay} open={open} setOpen={setOpen} />
+      <Modal
+        selectedDay={selectedDay}
+        open={open}
+        setOpen={setOpen}
+        calendarEvents={
+          selectedDay
+            ? eventsOnDay(calendarEvents, selectedDay.englishDate)
+            : []
+        }
+      />
     </div>
   )
 }
@@ -506,10 +554,12 @@ function Modal({
   selectedDay,
   open,
   setOpen,
+  calendarEvents,
 }: {
   selectedDay: Day | undefined
   open: boolean
   setOpen: (open: boolean) => void
+  calendarEvents: CalendarEvent[]
 }) {
   return (
     <Dialog open={open} onClose={setOpen} className="relative z-10">
@@ -540,9 +590,7 @@ function Modal({
                   as="h3"
                   className="text-base font-semibold leading-6 text-gray-900"
                 >
-                  {dayjs(selectedDay?.englishDate)
-                    .locale('ar')
-                    .format('iD iMMMM iYYYY')}
+                  {dayjs(selectedDay?.englishDate).format('iD iMMMM iYYYY')}
                 </DialogTitle>
                 <div className="my-2">
                   {selectedDay?.events.map((event) => (
@@ -551,6 +599,26 @@ function Modal({
                     </p>
                   ))}
                 </div>
+                {calendarEvents.length > 0 && (
+                  <ul
+                    aria-label="Google Calendar events"
+                    className="mb-4 space-y-1 text-sm"
+                  >
+                    {calendarEvents.map((event) => (
+                      <li
+                        key={event.id}
+                        className="rounded bg-sky-50 px-2 py-1 text-sky-950"
+                      >
+                        <span className="mr-2 text-sky-800">
+                          {event.allDay
+                            ? 'All day'
+                            : dayjs(event.start).format('h:mm A')}
+                        </span>
+                        {event.title}
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <PrayerTimes date={selectedDay?.englishDate} />
               </div>
             </div>
@@ -561,154 +629,199 @@ function Modal({
   )
 }
 
-export default function Page() {
-  const [year, setYear] = useState(dayjs().iYear())
-  const [month, setMonth] = useState(dayjs().iMonth() + 1)
+function GoogleCalendarControl({
+  calendar,
+}: {
+  calendar: ReturnType<typeof useGoogleCalendar>
+}) {
+  const [scriptReady, setScriptReady] = useState(false)
+  const [scriptFailed, setScriptFailed] = useState(false)
+  const buttonClass =
+    'rounded-md border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50'
+  const itemClass =
+    'block w-full rounded px-3 py-2 text-left text-sm data-[focus]:bg-slate-100 disabled:opacity-50'
 
-  const startDate = dayjs(`${year}-${month}-01`, 'iYYYY-iM-iDD').startOf('week')
-  const endDate = dayjs(`${year}-${month + 1}-01`, 'iYYYY-iM-iDD')
-    .subtract(1, 'day')
-    .endOf('week')
+  if (!googleClientId) return null
 
-  const hijriHeader = dayjs(`${year}-${month}-01`, 'iYYYY-iM-iDD')
-    .locale('ar')
-    .format('iMMMM iYYYY')
-  const startOfMonth = dayjs(`${year}-${month}-01`, 'iYYYY-iM-iDD')
-  const endOfMonth = dayjs(`${year}-${month + 1}-01`, 'iYYYY-iM-iDD').subtract(
-    1,
-    'day',
+  return (
+    <div className="min-w-0 text-right">
+      <Script
+        src="https://accounts.google.com/gsi/client"
+        onReady={() => setScriptReady(true)}
+        onError={() => setScriptFailed(true)}
+      />
+      {calendar.account ? (
+        <Menu as="div" className="relative">
+          <MenuButton className={buttonClass}>Google Calendar</MenuButton>
+          <MenuItems
+            anchor="bottom end"
+            className="z-20 w-64 rounded-md border border-slate-200 bg-white p-1 text-left shadow-lg"
+          >
+            {calendar.account.email && (
+              <p className="break-all px-3 py-2 text-xs text-slate-600">
+                {calendar.account.email}
+              </p>
+            )}
+            <MenuItem>
+              <button
+                type="button"
+                className={itemClass}
+                disabled={
+                  calendar.connected
+                    ? calendar.loading
+                    : !scriptReady || calendar.connecting
+                }
+                onClick={
+                  calendar.connected ? calendar.refresh : calendar.connect
+                }
+              >
+                {calendar.connected ? 'Refresh' : 'Reconnect'}
+              </button>
+            </MenuItem>
+            <MenuItem>
+              <button
+                type="button"
+                className={itemClass}
+                disabled={calendar.connecting}
+                onClick={calendar.disconnect}
+              >
+                Disconnect
+              </button>
+            </MenuItem>
+          </MenuItems>
+        </Menu>
+      ) : (
+        <button
+          type="button"
+          className={buttonClass}
+          disabled={!scriptReady || !calendar.ready || calendar.connecting}
+          onClick={calendar.connect}
+        >
+          {calendar.connecting ? 'Connecting…' : 'Connect Google Calendar'}
+        </button>
+      )}
+      <div role="status" className="mt-1 text-xs text-slate-600 empty:mt-0">
+        {calendar.status ||
+          (scriptFailed
+            ? 'Google sign-in could not load.'
+            : calendar.loading
+            ? 'Refreshing events…'
+            : calendar.snapshot
+            ? `Updated ${new Date(
+                calendar.snapshot.updatedAt,
+              ).toLocaleString()}`
+            : calendar.account && !calendar.connected
+            ? 'Reconnect to load events.'
+            : '')}
+      </div>
+    </div>
   )
+}
 
-  let englishHeader: string
-
-  if (startOfMonth.isSame(endOfMonth, 'month')) {
-    englishHeader = startOfMonth.format('MMM YYYY')
-  } else {
-    englishHeader = `${startOfMonth.format('MMM YYYY')} - ${endOfMonth.format(
-      'MMM YYYY',
-    )}`
+function getCurrentMonth() {
+  const today = dayjs()
+  if (Number.isFinite(today.iDay())) {
+    return { year: today.iYear(), month: today.iMonth() + 1 }
   }
+
+  const { first, last } = hijriMonthBounds
+  const firstDate = dayjs(`${first.year}-${first.month}-01`, 'iYYYY-iM-iDD')
+  return today.isBefore(firstDate) ? first : last
+}
+
+export default function Page() {
+  const [{ year, month }, setMonth] = useState(getCurrentMonth)
+  const [todayJump, setTodayJump] = useState(0)
+  const { first, last } = hijriMonthBounds
+
+  const startOfMonth = dayjs(`${year}-${month}-01`, 'iYYYY-iM-iDD')
+  const nextMonth = month === 12 ? `${year + 1}-1` : `${year}-${month + 1}`
+  const endOfMonth = dayjs(`${nextMonth}-01`, 'iYYYY-iM-iDD').subtract(1, 'day')
+  const startDate = startOfMonth.startOf('week')
+  const endDate = endOfMonth.endOf('week')
+  // All-day events are interpreted in the Google calendar's time zone.
+  const calendar = useGoogleCalendar(
+    startDate.subtract(2, 'day').toISOString(),
+    endDate.add(2, 'day').toISOString(),
+  )
+  const gregorianRange = new Intl.DateTimeFormat('en-CA', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
+    .formatRange(startOfMonth.toDate(), endOfMonth.toDate())
+    .replace(/\s*–\s*/g, ' – ')
+
   return (
     <div className="col-span-3 flex h-full min-h-screen w-full flex-col tabular-nums">
-      <header className="flex items-center justify-between border-b border-slate-200 px-2.5 py-4 md:grid md:grid-cols-3 lg:flex-none">
-        <h1 className="text-base font-semibold normal-nums leading-6 text-slate-900">
-          <p>{hijriHeader}</p>
-          <p>{englishHeader}</p>
-        </h1>
+      <header className="border-b border-slate-200">
+        <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2 sm:px-6">
+          <button
+            type="button"
+            aria-label="alwaqt, go to today"
+            className="cursor-pointer appearance-none border-0 bg-transparent p-0 font-semibold text-slate-900"
+            onClick={() => {
+              setMonth(getCurrentMonth())
+              setTodayJump((jump) => jump + 1)
+            }}
+          >
+            alwaqt
+          </button>
+          <GoogleCalendarControl calendar={calendar} />
+        </div>
 
-        <div className="flex items-center justify-center">
-          <div className="relative flex items-center rounded-md bg-white shadow-sm md:items-stretch">
+        <div className="flex justify-center px-3 py-4 sm:px-6">
+          <div className="grid w-full max-w-sm grid-cols-[2rem_minmax(0,1fr)_2rem] items-start">
             <button
               type="button"
-              className="flex h-9 w-9 items-center justify-center rounded-l-md border-y border-l border-slate-300 pr-1 text-slate-400 hover:text-slate-500 focus:relative md:w-9 md:pr-0 md:hover:bg-slate-50"
-              disabled={year === 1440 && month === 1}
+              aria-label="Previous month"
+              className="flex h-8 w-8 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+              disabled={year === first.year && month === first.month}
               onClick={() => {
                 if (month === 1) {
-                  setYear(year - 1)
-                  setMonth(12)
+                  setMonth({ year: year - 1, month: 12 })
                 } else {
-                  setMonth(month - 1)
+                  setMonth({ year, month: month - 1 })
                 }
               }}
             >
               <ChevronLeftIcon className="h-5 w-5" aria-hidden="true" />
             </button>
+
+            <div className="px-1 text-center">
+              <h1 className="text-lg font-semibold leading-8 text-slate-900 sm:text-xl">
+                {startOfMonth.format('iMMMM iYYYY')}
+              </h1>
+              <p className="text-xs text-slate-600 sm:text-sm">
+                {gregorianRange}
+              </p>
+            </div>
+
             <button
               type="button"
-              className="flex h-9 w-9 items-center justify-center border-y border-slate-300 text-slate-400 hover:text-slate-500 focus:relative md:w-9 md:hover:bg-slate-50"
-              onClick={() => {
-                setYear(dayjs().iYear())
-                setMonth(dayjs().iMonth() + 1)
-              }}
-            >
-              <CalendarDaysIcon className="h-5 w-5 stroke-slate-900 transition-colors duration-300 group-hover/button:stroke-slate-500" />
-            </button>
-            <button
-              type="button"
-              className="flex h-9 w-9 items-center justify-center rounded-r-md border-y border-r border-slate-300 pl-1 text-slate-400 hover:text-slate-500 focus:relative md:w-9 md:pl-0 md:hover:bg-slate-50"
-              disabled={year === 1447 && month === 12}
+              aria-label="Next month"
+              className="flex h-8 w-8 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+              disabled={year === last.year && month === last.month}
               onClick={() => {
                 if (month === 12) {
-                  setYear(year + 1)
-                  setMonth(1)
+                  setMonth({ year: year + 1, month: 1 })
                 } else {
-                  setMonth(month + 1)
+                  setMonth({ year, month: month + 1 })
                 }
               }}
             >
-              <span className="sr-only">Next month</span>
               <ChevronRightIcon className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
         </div>
-
-        <Popover
-          as="nav"
-          className="bg-white data-[open]:fixed data-[open]:inset-0 data-[open]:z-40 data-[open]:overflow-y-auto lg:static lg:overflow-y-visible data-[open]:lg:static data-[open]:lg:overflow-y-visible"
-        >
-          <div className="mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex h-16 items-center justify-end">
-              <div className="hidden sm:ml-6 sm:block">
-                <div className="flex items-center">
-                  {/* Profile dropdown */}
-                  <Menu as="div" className="relative ml-3">
-                    <div>
-                      <MenuButton className=" relative flex rounded-md p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-500 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500">
-                        <span className="absolute -inset-1.5" />
-                        <span className="sr-only">Open user menu</span>
-                        <Bars3Icon className="h-6 w-6" />
-                      </MenuButton>
-                    </div>
-                    <MenuItems
-                      transition
-                      className="absolute right-0 z-10 mt-2 w-48 origin-top-right rounded-md bg-white py-1 shadow-lg ring-1 ring-black ring-opacity-5 transition focus:outline-none data-[closed]:scale-95 data-[closed]:transform data-[closed]:opacity-0 data-[enter]:duration-100 data-[leave]:duration-75 data-[enter]:ease-out data-[leave]:ease-in"
-                    >
-                      <MenuItem>
-                        <a
-                          href="/docs"
-                          className="block px-4 py-2 text-sm text-gray-700 data-[focus]:bg-gray-100"
-                        >
-                          Docs
-                        </a>
-                      </MenuItem>
-                    </MenuItems>
-                  </Menu>
-                </div>
-              </div>
-              <div className="-mr-2 flex sm:hidden">
-                {/* Mobile menu button */}
-                <PopoverButton className="group relative inline-flex items-center justify-center rounded-md p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-500 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500">
-                  <span className="absolute -inset-0.5" />
-                  <span className="sr-only">Open main menu</span>
-                  <Bars3Icon
-                    aria-hidden="true"
-                    className="block h-6 w-6 group-data-[open]:hidden"
-                  />
-                  <XMarkIcon
-                    aria-hidden="true"
-                    className="hidden h-6 w-6 group-data-[open]:block"
-                  />
-                </PopoverButton>
-              </div>
-            </div>
-          </div>
-
-          <PopoverPanel className="sm:hidden">
-            <div className="pb-3">
-              <div className="space-y-1 px-2">
-                <PopoverButton
-                  as="a"
-                  href="/docs"
-                  className="block rounded-md px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-100 hover:text-gray-900"
-                >
-                  Docs
-                </PopoverButton>
-              </div>
-            </div>
-          </PopoverPanel>
-        </Popover>
       </header>
-      <MonthView startDate={startDate} endDate={endDate} month={month} />
+      <MonthView
+        startDate={startDate}
+        endDate={endDate}
+        month={month}
+        todayJump={todayJump}
+        calendarEvents={calendar.snapshot?.events ?? []}
+      />
     </div>
   )
 }

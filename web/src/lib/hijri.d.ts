@@ -1,7 +1,12 @@
 import { PluginFunc } from 'dayjs'
 
 declare const plugin: PluginFunc
-export = plugin
+export default plugin
+
+export const hijriMonthBounds: {
+  first: { year: number; month: number }
+  last: { year: number; month: number }
+}
 
 declare module 'dayjs' {
   interface Dayjs {

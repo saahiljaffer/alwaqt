@@ -44,3 +44,13 @@ To learn more about the technologies used in this site template, see the followi
 - [Algolia Autocomplete](https://www.algolia.com/doc/ui-libraries/autocomplete/introduction/what-is-autocomplete/) - the official Algolia Autocomplete documentation
 - [FlexSearch](https://github.com/nextapps-de/flexsearch) - the official FlexSearch documentation
 - [Zustand](https://docs.pmnd.rs/zustand/getting-started/introduction) - the official Zustand documentation
+
+## Google Calendar
+
+To enable the browser-only Google Calendar connection:
+
+1. Enable the Google Calendar API in a Google Cloud project. Configure the OAuth consent screen and add your test accounts while the app is in testing.
+2. Create a **Web application** OAuth client. Add `http://localhost:3000` and your production origin under **Authorized JavaScript origins**.
+3. Set `NEXT_PUBLIC_GOOGLE_CLIENT_ID` to that client's ID in `.env.local` for development and in the build environment for production. Restart the dev server or rebuild after changing it.
+
+Alwaqt reads events from the primary calendar using `calendar.events.owned.readonly`. Google access tokens stay in browser memory. The browser stores event titles and times in IndexedDB for repeat visits. **Disconnect** clears saved events on that device. Reconnect when you need fresh events after a reload or token expiry.

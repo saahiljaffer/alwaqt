@@ -8,7 +8,7 @@ const mod = (a, b) => {
   return a - ~~(a / b) * b
 }
 
-// modified julian day numbers for moon sightings from 1440 to 1449
+// Modified Julian day numbers marking the start of each Hijri month.
 const moonSightings = [
   58255, 58284, 58314, 58343, 58372, 58401, 58431, 58461, 58491, 58520, 58550,
   58580, 58609, 58639, 58668, 58698, 58727, 58756, 58786, 58815, 58845, 58875,
@@ -33,6 +33,20 @@ const getNewMoonIndexByModifiedJulian = (mjdn) => {
 
 // epoch
 const START_MONTHS = 17264
+
+function monthAtSighting(index) {
+  const monthIndex = START_MONTHS + index
+  return {
+    year: Math.floor(monthIndex / 12) + 1,
+    month: (monthIndex % 12) + 1,
+  }
+}
+
+export const hijriMonthBounds = {
+  first: monthAtSighting(0),
+  // The final sighting closes the preceding month.
+  last: monthAtSighting(moonSightings.length - 2),
+}
 
 //  converts a date from a julian day number to a hijri date
 const julianToHijri = (jdn) => {
@@ -305,6 +319,21 @@ const parseFormattedInput = (input, format, utc) => {
   }
 }
 
+const islamicMonths = [
+  'Muharram',
+  'Safar',
+  'Rabi al-Awwal',
+  'Rabi al-Akhir',
+  'Jamada al-Ula',
+  'Jamada al-Akhira',
+  'Rajab',
+  'Shaban',
+  'Shahr Ramadan',
+  'Shawwal',
+  "Dhu l-Qa'da",
+  'Dhu l-Hijjah',
+]
+
 const hijri = (option, dayjsClass, dayjsFactory) => {
   // locale needed later
   const proto = dayjsClass.prototype
@@ -331,11 +360,6 @@ const hijri = (option, dayjsClass, dayjsFactory) => {
     if (!this.isValid()) {
       return oldFormat.bind(this)(formatStr)
     }
-    const islamicMonths =
-      'محرم_صفر_ربيع الأول_ربيع الثاني_جمادى الأولى_جمادى الآخرة_رجب_شعبان_رمضان_شوال_ذو القعدة_ذو الحجة'.split(
-        '_',
-      )
-
     const utils = this.$utils()
     const str = formatStr || FORMAT_DEFAULT
     const jdn = gregorianToJulian(this.$y, this.$M + 1, this.$D)
