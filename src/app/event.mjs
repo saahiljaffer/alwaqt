@@ -1,5 +1,5 @@
 import dayjs from 'dayjs'
-import hijri from '../lib/hijri.js'
+import hijri, { hijriMonthBounds } from '../lib/hijri.js'
 import { createEvents } from 'ics'
 import { writeFileSync } from 'fs'
 import path from 'path'
@@ -15,6 +15,11 @@ const events = [
     date: '1/10',
     color: '11',
     busyStatus: 'BUSY',
+  },
+  {
+    title: 'Farewell Ziyara of the Martyrs of Karbala',
+    date: '1/12',
+    color: '11',
   },
   {
     title: '10th of Imam Husayn (a)',
@@ -69,22 +74,14 @@ const events = [
     color: '11',
   },
   {
-    title: 'Eid az-Zahra (a)',
+    title: 'Eid az-Zahra (a) and First Day of Imamat of Imam Mahdi (atfs)',
+    uidSlug: 'eidazzahraa',
     date: '3/9',
     color: '10',
   },
   {
-    title: 'First Day of Imamat of Imam Mahdi (atfs)',
-    date: '3/9',
-    color: '10',
-  },
-  {
-    title: 'Wiladat of Prophet Muhammad (s)',
-    date: '3/17',
-    color: '10',
-  },
-  {
-    title: 'Wiladat of Imam Jafar as-Sadiq (a)',
+    title: 'Wiladat of Prophet Muhammad (s) and Imam Jafar as-Sadiq (a)',
+    uidSlug: 'wiladatofprophetmuhammads',
     date: '3/17',
     color: '10',
   },
@@ -109,6 +106,11 @@ const events = [
     color: '11',
   },
   {
+    title: 'Wafat of Sayyida Umm al-Banin (a)',
+    date: '6/13',
+    color: '11',
+  },
+  {
     title: 'Wiladat of Bibi Fatima (a)',
     date: '6/20',
     color: '10',
@@ -122,6 +124,11 @@ const events = [
     title: 'Shahadat of Imam Ali an-Naqi (a)',
     date: '7/3',
     color: '11',
+  },
+  {
+    title: 'Imam Musa al-Kazim (a) Day',
+    date: '7/7',
+    color: '10',
   },
   {
     title: 'Wiladat of Imam Muhammad at-Taqi (a)',
@@ -169,6 +176,11 @@ const events = [
     color: '10',
   },
   {
+    title: 'Wiladat of Ali al-Akbar ibn al-Husayn (a)',
+    date: '8/11',
+    color: '10',
+  },
+  {
     title: 'Wiladat of Imam Mahdi (atfs)',
     date: '8/15',
     color: '10',
@@ -206,13 +218,28 @@ const events = [
     busyStatus: 'BUSY',
   },
   {
+    title: 'Demolition of the graves at al-Baqi Cemetery',
+    date: '10/8',
+    color: '11',
+  },
+  {
     title: 'Shahadat of Imam Jafar as-Sadiq',
     date: '10/25',
     color: '11',
   },
   {
+    title: 'Wiladat of Sayyida Fatima al-Masuma (a)',
+    date: '11/1',
+    color: '10',
+  },
+  {
     title: 'Wiladat of Imam Ali ar-Ridha',
     date: '11/11',
+    color: '10',
+  },
+  {
+    title: 'Day of Dahw al-Ard',
+    date: '11/25',
     color: '10',
   },
   {
@@ -248,7 +275,7 @@ const events = [
   },
   {
     title: 'Shahadat of sons of H. Muslim ibn Aqil (a)',
-    date: '12/22',
+    date: '12/23',
     color: '11',
   },
   {
@@ -260,26 +287,36 @@ const events = [
 
 dayjs.extend(hijri)
 
-const years = ['1448', '1449', '1450', '1451']
-let myEventsList = []
+const format = 'iYYYY/iM/iD'
+const { last } = hijriMonthBounds
+const myEventsList = []
 
-for (let i = 0; i < years.length; i++) {
-  myEventsList = myEventsList.concat(
-    events.map((event) => {
-      let startDate = dayjs(`${years[i]}/${event.date}`, 'iYYYY/iM/iD')
-      if (!startDate.isValid()) {
-        startDate = dayjs(`${years[i]}/${event.fallbackDate}`, 'iYYYY/iM/iD')
-      }
-      let endDate = startDate.clone().add(1, 'd')
-      return {
-        uid: `id_${event.title.replace(/\W/g, '').toLowerCase()}_${years[i]}`,
-        start: [startDate.year(), startDate.month() + 1, startDate.date()],
-        end: [endDate.year(), endDate.month() + 1, endDate.date()],
-        title: event.title,
-        transp: event.busyStatus === 'BUSY' ? 'OPAQUE' : 'TRANSPARENT',
-      }
-    }),
-  )
+for (let year = 1448; year <= Math.min(1451, last.year); year++) {
+  for (const event of events) {
+    if (year === last.year && Number(event.date.split('/')[0]) > last.month) {
+      continue
+    }
+
+    const requestedDate = `${year}/${event.date}`
+    let startDate = dayjs(requestedDate, format, true)
+    if (!startDate.isValid() && event.fallbackDate) {
+      startDate = dayjs(`${year}/${event.fallbackDate}`, format, true)
+    }
+    if (!startDate.isValid()) {
+      throw new Error(`Invalid Hijri date ${requestedDate} for ${event.title}`)
+    }
+
+    const endDate = startDate.add(1, 'day')
+    const uidSlug = event.uidSlug ?? event.title.replace(/\W/g, '').toLowerCase()
+    myEventsList.push({
+      uid: `id_${uidSlug}_${year}`,
+      start: [startDate.year(), startDate.month() + 1, startDate.date()],
+      end: [endDate.year(), endDate.month() + 1, endDate.date()],
+      title: event.title,
+      description: startDate.format('iD iMMMM iYYYY'),
+      transp: event.busyStatus === 'BUSY' ? 'OPAQUE' : 'TRANSPARENT',
+    })
+  }
 }
 
 createEvents(myEventsList, (error, value) => {
