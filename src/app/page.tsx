@@ -13,6 +13,7 @@ import {
 } from '@/lib/google-calendar'
 import { useGoogleCalendar } from '@/lib/use-google-calendar'
 import { watchCalendarRefresh } from '@/lib/calendar-refresh'
+import { useNojumiPrayerTimes } from '@/lib/use-nojumi-prayer-times'
 import dayjs, { type Dayjs } from 'dayjs'
 import advancedFormat from 'dayjs/plugin/advancedFormat'
 import isSameOrAfter from 'dayjs/plugin/isSameOrAfter'
@@ -93,51 +94,65 @@ function occasionEvents(day: Day): CalendarEvent[] {
   }))
 }
 
-function PrayerTimes({ date }: { date: string }) {
-  const [times, setTimes] = useState({
-    imsak: '–',
-    fajr: '–',
-    sunrise: '–',
-    dhuhr: '–',
-    sunset: '–',
-    maghrib: '–',
-  })
-  useEffect(() => {
-    const controller = new AbortController()
-    fetch(`/api/timings/${date}`, { signal: controller.signal })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => {
-        if (data && !controller.signal.aborted) setTimes(data)
-      })
-      .catch(() => {})
-    return () => controller.abort()
-  }, [date])
+function PrayerTimes({
+  date,
+  prayerTimes,
+}: {
+  date: string
+  prayerTimes: ReturnType<typeof useNojumiPrayerTimes>
+}) {
+  const schedule = prayerTimes.scheduleFor(date)
+  const times = schedule?.[date]
+  if (!times) {
+    return (
+      <div className="text-xs text-slate-600">
+        <p role="status">
+          {prayerTimes.locating
+            ? 'Getting location…'
+            : !prayerTimes.usesDeviceLocation
+              ? prayerTimes.locationError || 'Allow location access to see prayer times.'
+              : schedule === undefined
+                ? 'Loading prayer times…'
+                : 'Prayer times unavailable.'}
+        </p>
+        {!prayerTimes.usesDeviceLocation && !prayerTimes.locating && (
+          <button
+            type="button"
+            className="mt-1 cursor-pointer rounded-sm px-1 py-1 font-medium text-slate-800 underline"
+            onClick={prayerTimes.requestDeviceLocation}
+          >
+            Use my location
+          </button>
+        )}
+      </div>
+    )
+  }
 
   return (
     <ul className="grid grid-cols-3 gap-1 whitespace-nowrap text-xs @min-[17rem]:grid-cols-5 @min-[21rem]:grid-cols-6">
       <li className="hidden text-center @min-[21rem]:block">
         <p className="font-medium">Imsak</p>
-        <p>{times.imsak}</p>
+        <p>{times.imsak ?? '–'}</p>
       </li>
       <li className="text-center">
         <p className="font-medium">Fajr</p>
-        <p>{times.fajr}</p>
+        <p>{times.fajr ?? '–'}</p>
       </li>
       <li className="hidden text-center @min-[17rem]:block">
         <p className="font-medium">Sunrise</p>
-        <p>{times.sunrise}</p>
+        <p>{times.sunrise ?? '–'}</p>
       </li>
       <li className="text-center">
         <p className="font-medium">Dhuhr</p>
-        <p>{times.dhuhr}</p>
+        <p>{times.dhuhr ?? '–'}</p>
       </li>
       <li className="hidden text-center @min-[17rem]:block">
         <p className="font-medium">Sunset</p>
-        <p>{times.sunset}</p>
+        <p>{times.sunset ?? '–'}</p>
       </li>
       <li className="text-center">
         <p className="font-medium">Maghrib</p>
-        <p>{times.maghrib}</p>
+        <p>{times.maghrib ?? '–'}</p>
       </li>
     </ul>
   )
@@ -150,6 +165,7 @@ function MonthView({
   todayJump,
   calendarEvents,
   jaffariEvents,
+  prayerTimes,
 }: {
   startOfMonth: Dayjs
   endOfMonth: Dayjs
@@ -157,6 +173,7 @@ function MonthView({
   todayJump: number
   calendarEvents: CalendarEvent[]
   jaffariEvents: CalendarEvent[]
+  prayerTimes: ReturnType<typeof useNojumiPrayerTimes>
 }) {
   const [days, setDays] = useState<Day[]>([])
   useEffect(() => {
@@ -321,6 +338,7 @@ function MonthView({
                   day={day}
                   primaryCalendar={primaryCalendar}
                   events={[...communityEvents, ...personalEvents]}
+                  prayerTimes={prayerTimes}
                 />
               </Popover>
             )
@@ -335,10 +353,12 @@ function DayDetails({
   day,
   primaryCalendar,
   events,
+  prayerTimes,
 }: {
   day: Day
   primaryCalendar: PrimaryCalendar
   events: CalendarEvent[]
+  prayerTimes: ReturnType<typeof useNojumiPrayerTimes>
 }) {
   const date = dayjs(day.englishDate)
   const hijriDate = day.hijriDay === null ? null : date.format('iDo iMMMM iYYYY')
@@ -417,7 +437,11 @@ function DayDetails({
           )}
           <section className="@container mt-4 border-t border-slate-200 pt-3">
             <h3 className="mb-2 text-sm font-semibold text-slate-900">Prayer times</h3>
-            <PrayerTimes key={day.englishDate} date={day.englishDate} />
+            <PrayerTimes
+              key={day.englishDate}
+              date={day.englishDate}
+              prayerTimes={prayerTimes}
+            />
           </section>
         </PopoverGroup>
       )}
@@ -429,10 +453,12 @@ function CalendarMenu({
   calendar,
   primaryCalendar,
   onCalendarChange,
+  prayerTimes,
 }: {
   calendar: ReturnType<typeof useGoogleCalendar>
   primaryCalendar: PrimaryCalendar
   onCalendarChange: (value: PrimaryCalendar) => void
+  prayerTimes: ReturnType<typeof useNojumiPrayerTimes>
 }) {
   const [scriptReady, setScriptReady] = useState(false)
   const [scriptFailed, setScriptFailed] = useState(false)
@@ -472,6 +498,27 @@ function CalendarMenu({
             <option value="gregorian">Gregorian</option>
           </select>
         </label>
+        <div className="mt-3 border-t border-slate-200 pt-2">
+          <p className="px-2 text-sm font-medium">Prayer times</p>
+          <p className="px-2 text-xs text-slate-600">
+            {prayerTimes.usesDeviceLocation ? 'Using your location' : 'Location required'}
+          </p>
+          <button
+            type="button"
+            className={itemClass}
+            disabled={prayerTimes.locating}
+            onClick={prayerTimes.requestDeviceLocation}
+          >
+            {prayerTimes.locating
+              ? 'Getting location…'
+              : prayerTimes.usesDeviceLocation ? 'Update location' : 'Use my location'}
+          </button>
+          {prayerTimes.locationError && (
+            <p role="status" className="px-2 pt-1 text-xs text-slate-600">
+              {prayerTimes.locationError}
+            </p>
+          )}
+        </div>
         {googleClientId && (
           <div className="mt-3 border-t border-slate-200 pt-2">
             {calendar.account?.email && (
@@ -592,6 +639,7 @@ export default function Page() {
   const nextDate = endOfMonth.add(1, 'day')
   const startDate = startOfMonth.startOf('week')
   const endDate = endOfMonth.endOf('week')
+  const prayerTimes = useNojumiPrayerTimes(startDate.year(), endDate.year())
   // All-day events are interpreted in the Google calendar's time zone.
   const calendar = useGoogleCalendar(
     startDate.subtract(2, 'day').toISOString(),
@@ -624,6 +672,7 @@ export default function Page() {
             calendar={calendar}
             primaryCalendar={primaryCalendar}
             onCalendarChange={changePrimaryCalendar}
+            prayerTimes={prayerTimes}
           />
         </div>
 
@@ -667,6 +716,7 @@ export default function Page() {
         todayJump={todayJump}
         calendarEvents={calendar.snapshot?.events ?? []}
         jaffariEvents={jaffariEvents}
+        prayerTimes={prayerTimes}
       />
     </div>
   )
