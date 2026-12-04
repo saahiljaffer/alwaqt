@@ -20,6 +20,7 @@ import isSameOrBefore from 'dayjs/plugin/isSameOrBefore'
 import localizedFormat from 'dayjs/plugin/localizedFormat'
 import customParseFormat from 'dayjs/plugin/customParseFormat'
 import hijri, { hijriMonthBounds } from '@/lib/hijri'
+import { occasions, resolveOccasionDate, type Occasion } from '@/lib/occasions.mjs'
 import {
   Popover,
   PopoverButton,
@@ -38,220 +39,13 @@ type PrimaryCalendar = 'hijri' | 'gregorian'
 
 const primaryCalendarKey = 'alwaqt-primary-calendar'
 
-type Holiday = {
-  title: string
-  date: string
-  fallbackDate?: string
-  busyStatus?: string
-}
-
 type Day = {
   hijriDay: number | null
   englishDate: string
   isCurrentMonth: boolean
   isToday: boolean
-  events: Array<Holiday>
+  events: Occasion[]
 }
-
-const holidays: Array<Holiday> = [
-  {
-    title: 'Ashura',
-    date: '1/10',
-    busyStatus: 'BUSY',
-  },
-  {
-    title: '10th of Imam Husayn (a)',
-    date: '1/20',
-  },
-  {
-    title: 'Shahadat of Imam Zayn al-Abidin (a)',
-    date: '1/25',
-  },
-  {
-    title: '20th of Imam Husayn (a)',
-    date: '1/30',
-    fallbackDate: '2/1',
-  },
-  {
-    title: 'Shahadat of Imam Hasan (a)',
-    date: '2/7',
-  },
-  {
-    title: '30th of Imam Husayn (a)',
-    date: '2/10',
-  },
-  {
-    title: '40th of Imam Husayn (a) (Chehlum/Arbain)',
-    date: '2/20',
-    busyStatus: 'BUSY',
-  },
-  {
-    title: 'Wafat of Prophet Muhammad (s)',
-    date: '2/28',
-  },
-  {
-    title: 'Shahadat of Imam Ali ar-Ridha (a)',
-    date: '2/29',
-  },
-  {
-    title: 'Wafat of Bibi Masuma Qum (a)',
-    date: '3/4',
-  },
-  {
-    title: 'Shahadat of Imam Hasan al-Askari (a)',
-    date: '3/8',
-  },
-  {
-    title: 'Eid az-Zahra (a)',
-    date: '3/9',
-  },
-  {
-    title: 'First Day of Imamat of Imam Mahdi (atfs)',
-    date: '3/9',
-  },
-  {
-    title: 'Wiladat of Prophet Muhammad (s)',
-    date: '3/17',
-  },
-  {
-    title: 'Wiladat of Imam Jafar as-Sadiq (a)',
-    date: '3/17',
-  },
-  {
-    title: 'Wiladat of Imam Hasan al-Askari',
-    date: '4/10',
-  },
-  {
-    title: 'Wiladat of Bibi Zaynab (a)',
-    date: '5/5',
-  },
-  {
-    title: 'First Fatimiyya - Shahadat of Bibi Fatima (a)',
-    date: '5/13',
-  },
-  {
-    title: 'Shahadat of Bibi Fatima (a)',
-    date: '6/3',
-  },
-  {
-    title: 'Wiladat of Bibi Fatima (a)',
-    date: '6/20',
-  },
-  {
-    title: 'Wiladat of Imam Muhammad al-Baqir (a)',
-    date: '7/1',
-  },
-  {
-    title: 'Shahadat of Imam Ali an-Naqi (a)',
-    date: '7/3',
-  },
-  {
-    title: 'Wiladat of Imam Muhammad at-Taqi (a)',
-    date: '7/10',
-  },
-  {
-    title: 'Wiladat of Imam Ali (a)',
-    date: '7/13',
-  },
-  {
-    title: 'Wafat of Bibi Zaynab (a)',
-    date: '7/15',
-  },
-  {
-    title: 'Shahadat of Imam Musa al-Kadhim (a)',
-    date: '7/25',
-  },
-  {
-    title: 'Wafat of Hazarat Abu Talib (a)',
-    date: '7/26',
-  },
-  {
-    title: 'Miraj & Mabath of Holy Prophet (s)',
-    date: '7/27',
-  },
-  {
-    title: 'Wiladat of Imam Husayn (a)',
-    date: '8/3',
-  },
-  {
-    title: 'Wiladat of Hazarat Abbas (a)',
-    date: '8/4',
-  },
-  {
-    title: 'Wiladat of Imam Ali Zayn al-Abidin (a)',
-    date: '8/5',
-  },
-  {
-    title: 'Wiladat of Imam Mahdi (atfs)',
-    date: '8/15',
-  },
-  {
-    title: 'Wafat of Bibi Khadija (a)',
-    date: '9/10',
-  },
-  {
-    title: 'Wiladat of Imam Hasan (a)',
-    date: '9/15',
-  },
-  {
-    title: 'Yawm-E-Zarbat of Imam Ali (a)',
-    date: '9/19',
-  },
-  {
-    title: 'Shahadat of Imam Ali (a)',
-    date: '9/21',
-  },
-  {
-    title: 'Laylatul Qadr',
-    date: '9/23',
-  },
-  {
-    title: 'Eid al-Fitr',
-    date: '10/1',
-    busyStatus: 'BUSY',
-  },
-  {
-    title: 'Shahadat of Imam Jafar as-Sadiq (a)',
-    date: '10/25',
-  },
-  {
-    title: 'Wiladat of Imam Ali ar-Ridha (a)',
-    date: '11/11',
-  },
-  {
-    title: 'Shahadat of Imam Muhammad at-Taqi (a)',
-    date: '11/29',
-  },
-  {
-    title: 'Shahadat of Imam Muhammad al-Baqir (a)',
-    date: '12/7',
-  },
-  {
-    title: 'Shahadat of H. Muslim ibn Aqil (a)',
-    date: '12/9',
-  },
-  {
-    title: 'Eid al-Adha',
-    date: '12/10',
-    busyStatus: 'BUSY',
-  },
-  {
-    title: 'Wiladat of Imam Ali an-Naqi (a)',
-    date: '12/15',
-  },
-  {
-    title: 'Eid al-Ghadir',
-    date: '12/18',
-  },
-  {
-    title: 'Shahadat of sons of H. Muslim ibn Aqil (a)',
-    date: '12/22',
-  },
-  {
-    title: 'Eid al-Mubahala',
-    date: '12/24',
-  },
-]
 
 function generateCalendarArray(startOfMonth: Dayjs, endOfMonth: Dayjs) {
   const today = dayjs()
@@ -265,6 +59,14 @@ function generateCalendarArray(startOfMonth: Dayjs, endOfMonth: Dayjs) {
   ) {
     const hijriDay = date.iDay()
     const occasionDate = Number.isFinite(hijriDay) ? date.format('iM/iD') : null
+    const events = occasionDate
+      ? occasions.filter(
+          (occasion) =>
+            occasion.date === occasionDate ||
+            (occasion.fallbackDate === occasionDate &&
+              resolveOccasionDate(dayjs, date.iYear(), occasion).isSame(date, 'day')),
+        )
+      : []
     days.push({
       hijriDay: occasionDate ? hijriDay : null,
       englishDate: date.format('YYYY-MM-DD'),
@@ -272,7 +74,7 @@ function generateCalendarArray(startOfMonth: Dayjs, endOfMonth: Dayjs) {
         date.isSameOrAfter(startOfMonth, 'day') &&
         date.isSameOrBefore(endOfMonth, 'day'),
       isToday: date.isSame(today, 'day'),
-      events: holidays.filter((holiday) => holiday.date === occasionDate),
+      events,
     })
   }
 
