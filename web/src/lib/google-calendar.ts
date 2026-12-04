@@ -12,8 +12,11 @@ export type CalendarEvent = {
   end: string
   allDay: boolean
   calendarName?: string
+  description?: string
+  location?: string
+  url?: string
 }
-export type CalendarSnapshot = { events: CalendarEvent[] }
+export type CalendarSnapshot = { events: CalendarEvent[]; syncedAt?: number }
 
 type TokenResponse = {
   access_token?: string
@@ -78,7 +81,15 @@ type CalendarListPage = {
 }
 type EventPage = {
   nextPageToken?: string
-  items?: { id: string; summary?: string; start?: EventDate; end?: EventDate }[]
+  items?: {
+    id: string
+    summary?: string
+    start?: EventDate
+    end?: EventDate
+    description?: string
+    location?: string
+    htmlLink?: string
+  }[]
 }
 
 export async function fetchCalendarEvents(
@@ -125,7 +136,8 @@ async function fetchEventsForCalendar(
     timeMax: end,
     singleEvents: 'true',
     orderBy: 'startTime',
-    fields: 'nextPageToken,items(id,summary,start,end)',
+    fields:
+      'nextPageToken,items(id,summary,start,end,description,location,htmlLink)',
   })
   const events: CalendarEvent[] = []
   do {
@@ -147,6 +159,9 @@ async function fetchEventsForCalendar(
           end,
           allDay: !!item.start?.date,
           calendarName: calendar.summaryOverride || calendar.summary,
+          description: item.description,
+          location: item.location,
+          url: item.htmlLink,
         })
       }
     }
@@ -200,6 +215,70 @@ export function readCalendarCache<T>(key: IDBValidKey) {
   return cacheTransaction<T>('readonly', (store, result) => {
     const request = store.get(key)
     request.onsuccess = () => result(request.result)
+  })
+}
+
+function eventOverlapsRange(event: CalendarEvent, start: string, end: string) {
+  if (event.allDay) {
+    return event.start <= end.slice(0, 10) && event.end > start.slice(0, 10)
+  }
+  return (
+    Date.parse(event.start) < Date.parse(end) &&
+    Date.parse(event.end) > Date.parse(start)
+  )
+}
+
+export function readCalendarSnapshot(
+  account: GoogleAccount,
+  start: string,
+  end: string,
+) {
+  return cacheTransaction<CalendarSnapshot>('readonly', (store, result) => {
+    const keys = IDBKeyRange.bound([account.sub, ''], [account.sub, '\uffff'])
+    const request = store.openCursor(keys)
+    const matches: {
+      start: string
+      end: string
+      snapshot: CalendarSnapshot
+    }[] = []
+    request.onsuccess = () => {
+      const cursor = request.result
+      if (cursor) {
+        const [, range] = cursor.key as [string, string]
+        const [rangeStart, rangeEnd] = range.split('/')
+        if (rangeStart < end && rangeEnd > start) {
+          matches.push({
+            start: rangeStart,
+            end: rangeEnd,
+            snapshot: cursor.value,
+          })
+        }
+        cursor.continue()
+        return
+      }
+      if (!matches.length) return
+
+      matches.sort(
+        (left, right) =>
+          (left.snapshot.syncedAt ?? 0) - (right.snapshot.syncedAt ?? 0),
+      )
+      const events = new Map<string, CalendarEvent>()
+      for (const match of matches) {
+        // A newer response supersedes older entries in the dates it fetched, including deletions.
+        for (const [id, event] of events) {
+          if (eventOverlapsRange(event, match.start, match.end))
+            events.delete(id)
+        }
+        for (const event of match.snapshot.events) {
+          if (eventOverlapsRange(event, start, end)) events.set(event.id, event)
+        }
+      }
+      result({
+        events: [...events.values()].sort(
+          (left, right) => Date.parse(left.start) - Date.parse(right.start),
+        ),
+      })
+    }
   })
 }
 

@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/20/solid'
 import { UserCircleIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import clsx from 'clsx'
 import Script from 'next/script'
+import { EventDetails } from '@/components/EventDetails'
 import {
   eventsOnDay,
   googleClientId,
@@ -20,12 +21,9 @@ import localizedFormat from 'dayjs/plugin/localizedFormat'
 import customParseFormat from 'dayjs/plugin/customParseFormat'
 import hijri, { hijriMonthBounds } from '@/lib/hijri'
 import {
-  Dialog,
-  DialogBackdrop,
-  DialogPanel,
-  DialogTitle,
   Popover,
   PopoverButton,
+  PopoverGroup,
   PopoverPanel,
 } from '@headlessui/react'
 
@@ -281,7 +279,19 @@ function generateCalendarArray(startOfMonth: Dayjs, endOfMonth: Dayjs) {
   return days
 }
 
-function PrayerTimes({ date, compact }: { date: string; compact: boolean }) {
+function occasionEvents(day: Day): CalendarEvent[] {
+  const end = dayjs(day.englishDate).add(1, 'day').format('YYYY-MM-DD')
+  return day.events.map(({ title }) => ({
+    id: `occasion:${title}`,
+    title,
+    start: day.englishDate,
+    end,
+    allDay: true,
+    calendarName: 'Hijri occasion',
+  }))
+}
+
+function PrayerTimes({ date }: { date: string }) {
   const [times, setTimes] = useState({
     imsak: '–',
     fajr: '–',
@@ -302,15 +312,8 @@ function PrayerTimes({ date, compact }: { date: string; compact: boolean }) {
   }, [date])
 
   return (
-    <ul
-      className={clsx(
-        'grid grid-cols-3',
-        compact
-          ? 'gap-1 text-xs @min-[18rem]:grid-cols-5 @min-[22rem]:grid-cols-6'
-          : 'gap-3',
-      )}
-    >
-      <li className={clsx('text-center', compact && 'hidden @min-[22rem]:block')}>
+    <ul className="grid grid-cols-3 gap-1 whitespace-nowrap text-xs @min-[17rem]:grid-cols-5 @min-[21rem]:grid-cols-6">
+      <li className="hidden text-center @min-[21rem]:block">
         <p className="font-medium">Imsak</p>
         <p>{times.imsak}</p>
       </li>
@@ -318,7 +321,7 @@ function PrayerTimes({ date, compact }: { date: string; compact: boolean }) {
         <p className="font-medium">Fajr</p>
         <p>{times.fajr}</p>
       </li>
-      <li className={clsx('text-center', compact && 'hidden @min-[18rem]:block')}>
+      <li className="hidden text-center @min-[17rem]:block">
         <p className="font-medium">Sunrise</p>
         <p>{times.sunrise}</p>
       </li>
@@ -326,7 +329,7 @@ function PrayerTimes({ date, compact }: { date: string; compact: boolean }) {
         <p className="font-medium">Dhuhr</p>
         <p>{times.dhuhr}</p>
       </li>
-      <li className={clsx('text-center', compact && 'hidden @min-[18rem]:block')}>
+      <li className="hidden text-center @min-[17rem]:block">
         <p className="font-medium">Sunset</p>
         <p>{times.sunset}</p>
       </li>
@@ -358,24 +361,28 @@ function MonthView({
     setDays(generateCalendarArray(startOfMonth, endOfMonth))
   }, [startOfMonth, endOfMonth])
   const grid = useRef<HTMLDivElement>(null)
+  const firstDateHeader = useRef<HTMLTimeElement>(null)
   const [eventLineLimit, setEventLineLimit] = useState(0)
   const weekCount = days.length / 7
+  const firstGridDate = days[0]?.englishDate
   useEffect(() => {
-    if (!grid.current || !weekCount) return
-    const observer = new ResizeObserver(([entry]) => {
+    const gridElement = grid.current
+    const dateHeader = firstDateHeader.current
+    if (!gridElement || !dateHeader || !weekCount) return
+    const observer = new ResizeObserver(() => {
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
-      const gap = Number.parseFloat(getComputedStyle(entry.target).rowGap)
-      const weekHeight = (entry.contentRect.height - (weekCount - 1) * gap) / weekCount
+      const gap = Number.parseFloat(getComputedStyle(gridElement).rowGap)
+      const weekHeight = (gridElement.clientHeight - (weekCount - 1) * gap) / weekCount
       const eventGap = 0.125
-      // Match the date header, event lines, and bottom clearance. Gaps only go between lines.
-      const availableHeight = weekHeight / rem - 3.5 - 0.25
+      const availableHeight = (weekHeight - dateHeader.offsetHeight) / rem - 0.25
       setEventLineLimit(
         Math.max(0, Math.floor((availableHeight + eventGap) / (1.25 + eventGap))),
       )
     })
-    observer.observe(grid.current)
+    observer.observe(gridElement)
+    observer.observe(dateHeader)
     return () => observer.disconnect()
-  }, [weekCount])
+  }, [firstGridDate, weekCount])
   const todayCell = useRef<HTMLButtonElement>(null)
   const completedJump = useRef(0)
   useEffect(() => {
@@ -384,28 +391,8 @@ function MonthView({
       completedJump.current = todayJump
     }
   }, [days, todayJump])
-  const [selectedDay, setSelectedDay] = useState<Day>()
-  const selectedCell = useRef<HTMLButtonElement | null>(null)
-  const [isDesktop, setIsDesktop] = useState(false)
-  const firstVisibleDate = startOfMonth.format('YYYY-MM-DD')
-  useEffect(() => setSelectedDay(undefined), [firstVisibleDate, primaryCalendar, todayJump])
-  useEffect(() => {
-    const query = window.matchMedia('(min-width: 64rem)')
-    function updateLayout() {
-      setIsDesktop(query.matches)
-    }
-    updateLayout()
-    query.addEventListener('change', updateLayout)
-    return () => query.removeEventListener('change', updateLayout)
-  }, [])
-
-  function closeDay() {
-    setSelectedDay(undefined)
-    if (isDesktop) selectedCell.current?.focus()
-  }
-
   return (
-    <div className="flex min-h-0 flex-1">
+    <PopoverGroup className="flex min-h-0 flex-1">
       <div className="mx-2 flex min-w-0 flex-1 flex-col">
         <div className="grid grid-cols-7 gap-px border-b border-slate-300 bg-slate-200 text-center text-xs font-semibold leading-6 text-slate-700 shrink-0">
           <div className="bg-white py-2">
@@ -434,28 +421,23 @@ function MonthView({
           ref={grid}
           className="grid min-h-0 flex-1 auto-rows-[minmax(3.5rem,1fr)] grid-cols-7 gap-px overflow-y-auto bg-slate-200 text-xs text-slate-700"
         >
-          {days.map((day) => {
+          {days.map((day, index) => {
             const personalEvents = eventsOnDay(calendarEvents, day.englishDate)
             const communityEvents = eventsOnDay(jaffariEvents, day.englishDate)
             const eventLines = [
-              ...day.events.map((event) => ({
-                id: event.title,
-                title: event.title,
-                start: null,
+              ...occasionEvents(day).map((event) => ({
+                ...event,
                 color: 'font-medium',
               })),
               ...communityEvents.map((event) => ({
                 ...event,
-                start: event.allDay ? null : event.start,
                 color: 'bg-olive-200 text-olive-950',
               })),
               ...personalEvents.map((event) => ({
                 ...event,
-                start: event.allDay ? null : event.start,
                 color: 'bg-sky-100 text-sky-900',
               })),
             ]
-            const isSelected = selectedDay?.englishDate === day.englishDate
             const gregorianDay = Number(day.englishDate.slice(-2))
             const primaryDay = primaryCalendar === 'hijri' ? day.hijriDay : gregorianDay
             const secondaryDay = primaryCalendar === 'hijri' ? gregorianDay : day.hijriDay
@@ -464,28 +446,30 @@ function MonthView({
               ? Math.max(0, eventLineLimit - 1)
               : eventLines.length
             return (
-              <button
+              <Popover
                 key={day.englishDate}
-                ref={day.isToday && day.isCurrentMonth ? todayCell : undefined}
-                disabled={primaryDay === null}
-                aria-expanded={isSelected}
                 className={clsx(
                   day.events.length > 0
                     ? 'bg-olive-100 font-semibold text-olive-950'
                     : day.isCurrentMonth
                     ? 'bg-white'
                     : 'bg-slate-50 text-slate-500',
-                  isSelected && 'ring-2 ring-olive-600 ring-inset',
-                  'relative flex min-w-0 w-full cursor-pointer flex-col justify-start overflow-hidden text-start disabled:cursor-default',
+                  '@container relative flex min-w-0 w-full flex-col justify-start overflow-hidden text-start data-open:ring-2 data-open:ring-olive-600 data-open:ring-inset',
                 )}
-                onClick={(event) => {
-                  selectedCell.current = event.currentTarget
-                  setSelectedDay(day)
-                }}
               >
+                <PopoverButton
+                  type="button"
+                  ref={day.isToday && day.isCurrentMonth ? todayCell : undefined}
+                  disabled={primaryDay === null}
+                  aria-haspopup="dialog"
+                  aria-label={`${day.isToday ? 'Today, ' : ''}${dayjs(day.englishDate).format('dddd, MMMM Do, YYYY')}, day details`}
+                  className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-olive-600 disabled:cursor-default"
+                />
                 <time
+                  ref={index === 0 ? firstDateHeader : undefined}
                   dateTime={day.englishDate}
-                  className="flex h-[3.5rem] w-full shrink-0 flex-col items-end px-1 pt-0.5 leading-4 sm:px-3"
+                  aria-hidden="true"
+                  className="pointer-events-none flex h-14 w-full shrink-0 flex-col items-end gap-0.5 px-1 pt-0.5 leading-4 @min-[3.5rem]:h-10 @min-[3.5rem]:flex-row-reverse @min-[3.5rem]:items-center @min-[3.5rem]:justify-between @min-[3.5rem]:pt-0 @min-[5rem]:px-3"
                 >
                   <span
                     className={clsx(
@@ -494,75 +478,69 @@ function MonthView({
                         'bg-olive-300 text-black ring-1 ring-white/80',
                     )}
                   >
-                    {day.isToday && <span className="sr-only">Today, </span>}
                     {primaryDay}
                   </span>
-                  <span className="-mt-0.5 w-8 text-center text-xs opacity-80 sm:w-9">
-                    {secondaryDay}
-                  </span>
+                  {secondaryDay !== null && (
+                    <span className="w-8 text-center text-xs opacity-80 sm:w-9 @min-[3.5rem]:w-auto">
+                      {secondaryDay}
+                    </span>
+                  )}
                 </time>
                 <span className="grid w-full gap-y-0.5 px-1 sm:px-3">
                   {eventLines.slice(0, visibleEventCount).map((event) => {
                     let label = event.title
-                    if (event.start) {
+                    if (!event.allDay) {
                       const start = dayjs(event.start)
                       const time = start.format(start.minute() === 0 ? 'ha' : 'h:mma')
                       label = `${time} • ${event.title}`
                     }
                     return (
-                      <span
+                      <EventDetails
                         key={event.id}
-                        title={label}
-                        className={clsx('block h-5 truncate rounded-sm px-1 leading-5', event.color)}
+                        event={event}
+                        label={label}
+                        className={clsx(
+                          'relative block h-5 w-full cursor-pointer truncate rounded-sm px-1 text-left leading-5 hover:brightness-95 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-olive-600',
+                          event.color,
+                        )}
                       >
                         {label}
-                      </span>
+                      </EventDetails>
                     )
                   })}
                   {hasOverflow && (
-                    <span className={eventLineLimit ? 'block h-5 truncate px-1 leading-5' : 'sr-only'}>
+                    <span className={eventLineLimit ? 'pointer-events-none block h-5 truncate px-1 leading-5' : 'sr-only'}>
                       +{eventLines.length - visibleEventCount}
                       <span className="sr-only sm:not-sr-only"> more</span>
                     </span>
                   )}
                 </span>
-              </button>
+                <DayDetails
+                  day={day}
+                  primaryCalendar={primaryCalendar}
+                  events={[...communityEvents, ...personalEvents]}
+                />
+              </Popover>
             )
           })}
         </div>
       </div>
-      {selectedDay && (
-        <DayDetails
-          day={selectedDay}
-          isDesktop={isDesktop}
-          primaryCalendar={primaryCalendar}
-          onClose={closeDay}
-          events={eventsOnDay(
-            [...jaffariEvents, ...calendarEvents],
-            selectedDay.englishDate,
-          )}
-        />
-      )}
-    </div>
+    </PopoverGroup>
   )
 }
 
 function DayDetails({
   day,
-  isDesktop,
   primaryCalendar,
-  onClose,
   events,
 }: {
   day: Day
-  isDesktop: boolean
   primaryCalendar: PrimaryCalendar
-  onClose: () => void
   events: CalendarEvent[]
 }) {
   const date = dayjs(day.englishDate)
-  const hijriDate = day.hijriDay === null ? null : date.format('iD iMMMM iYYYY')
-  const gregorianDate = date.format('ddd, MMM D, YYYY')
+  const hijriDate = day.hijriDay === null ? null : date.format('iDo iMMMM iYYYY')
+  const gregorianDate = date.format('ddd, MMM Do, YYYY')
   const title = primaryCalendar === 'hijri' ? hijriDate ?? gregorianDate : gregorianDate
   const subtitle = primaryCalendar === 'hijri' ? gregorianDate : hijriDate
   const sortedEvents = [...events].sort(
@@ -570,96 +548,78 @@ function DayDetails({
       Number(right.allDay) - Number(left.allDay) ||
       Date.parse(left.start) - Date.parse(right.start),
   )
-  const content = (
-    <>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          {isDesktop ? (
-            <h2
-              id="day-details-heading"
-              aria-live="polite"
-              className="text-lg font-semibold leading-tight text-slate-900"
-            >
-              {title}
-            </h2>
-          ) : (
-            <DialogTitle className="text-lg font-semibold leading-tight text-slate-900">
-              {title}
-            </DialogTitle>
-          )}
-          <p className="text-sm leading-tight text-slate-600">
-            {subtitle}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close day details"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100"
-        >
-          <XMarkIcon aria-hidden="true" className="h-5 w-5" />
-        </button>
-      </div>
-
-      {(day.events.length > 0 || sortedEvents.length > 0) && (
-        <ul aria-label="Events" className="mt-4 space-y-1 text-sm">
-          {day.events.map((event) => (
-            <li
-              key={event.title}
-              className="rounded-sm bg-olive-100 px-2 py-1 font-medium text-olive-950"
-            >
-              {event.title}
-            </li>
-          ))}
-          {sortedEvents.map((event) => (
-            <li
-              key={event.id}
-              className={clsx(
-                'rounded-sm px-2 py-1',
-                event.id.startsWith('jaffari:')
-                  ? 'bg-olive-100 text-olive-950'
-                  : 'bg-sky-50 text-sky-950',
-              )}
-            >
-              <span className="mr-2 opacity-80">
-                {event.allDay ? 'All day' : dayjs(event.start).format('h:mm A')}
-              </span>
-              {event.title}
-              {event.calendarName && (
-                <span className="block text-xs opacity-80">{event.calendarName}</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <section className="@container mt-4 border-t border-slate-200 pt-3">
-        <h3 className="mb-2 text-sm font-semibold text-slate-900">Prayer times</h3>
-        <PrayerTimes key={day.englishDate} date={day.englishDate} compact={!isDesktop} />
-      </section>
-    </>
-  )
-
-  if (isDesktop) {
-    return (
-      <aside
-        key={day.englishDate}
-        aria-labelledby="day-details-heading"
-        className="w-80 shrink-0 overflow-y-auto border-l border-slate-200 bg-white p-4 xl:w-96"
-      >
-        {content}
-      </aside>
-    )
-  }
-
+  const heading = useId()
   return (
-    <Dialog open onClose={onClose} className="relative z-30">
-      <DialogBackdrop className="fixed inset-0 bg-slate-900/30" />
-      <div className="fixed inset-0 flex items-end">
-        <DialogPanel className="max-h-[85dvh] w-full overflow-y-auto overscroll-contain rounded-t-2xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl">
-          {content}
-        </DialogPanel>
-      </div>
-    </Dialog>
+    <PopoverPanel
+      focus
+      role="dialog"
+      aria-labelledby={heading}
+      anchor={{ to: 'bottom end', gap: 6, padding: 8 }}
+      className="z-30 max-h-[min(30rem,calc(100dvh-1rem))] w-96 max-w-[calc(100dvw-1rem)] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-4 text-slate-900 shadow-xl"
+    >
+      {({ close }) => (
+        <PopoverGroup>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 id={heading} className="text-lg font-semibold leading-tight text-slate-900">
+                {title}
+              </h2>
+              <p className="text-sm leading-tight text-slate-600">
+                {subtitle}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => close()}
+              aria-label="Close day details"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100"
+            >
+              <XMarkIcon aria-hidden="true" className="h-5 w-5" />
+            </button>
+          </div>
+
+          {(day.events.length > 0 || sortedEvents.length > 0) && (
+            <ul aria-label="Events" className="mt-4 space-y-1 text-sm">
+              {occasionEvents(day).map((event) => (
+                <li key={event.id}>
+                  <EventDetails
+                    event={event}
+                    className="w-full cursor-pointer rounded-sm bg-olive-100 px-2 py-1 text-left font-medium text-olive-950 hover:bg-olive-200"
+                  >
+                    {event.title}
+                  </EventDetails>
+                </li>
+              ))}
+              {sortedEvents.map((event) => (
+                <li key={event.id}>
+                  <EventDetails
+                    event={event}
+                    className={clsx(
+                      'w-full cursor-pointer rounded-sm px-2 py-1 text-left',
+                      event.id.startsWith('jaffari:')
+                        ? 'bg-olive-100 text-olive-950 hover:bg-olive-200'
+                        : 'bg-sky-50 text-sky-950 hover:bg-sky-100',
+                    )}
+                  >
+                    <span className="mr-2 opacity-80">
+                      {event.allDay ? 'All day' : dayjs(event.start).format('h:mm A')}
+                    </span>
+                    {event.title}
+                    {event.calendarName && (
+                      <span className="block text-xs opacity-80">{event.calendarName}</span>
+                    )}
+                  </EventDetails>
+                </li>
+              ))}
+            </ul>
+          )}
+          <section className="@container mt-4 border-t border-slate-200 pt-3">
+            <h3 className="mb-2 text-sm font-semibold text-slate-900">Prayer times</h3>
+            <PrayerTimes key={day.englishDate} date={day.englishDate} />
+          </section>
+        </PopoverGroup>
+      )}
+    </PopoverPanel>
   )
 }
 

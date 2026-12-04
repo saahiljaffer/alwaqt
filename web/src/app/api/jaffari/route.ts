@@ -36,6 +36,9 @@ export async function GET() {
         end: eventDate(event.endDate),
         allDay: event.startDate.isDate,
         calendarName: 'Jaffari Community Centre',
+        description: event.description || undefined,
+        location: event.location || undefined,
+        url: component.getFirstPropertyValue('url')?.toString(),
       })
     }
 

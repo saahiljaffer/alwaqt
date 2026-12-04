@@ -1,6 +1,8 @@
-import { type PluginUtils } from 'tailwindcss/types/config'
+import type plugin from 'tailwindcss/plugin'
 
-export default function typographyStyles({ theme }: PluginUtils) {
+type PluginAPI = Parameters<Parameters<typeof plugin>[0]>[0]
+
+export default function typographyStyles({ theme }: Pick<PluginAPI, 'theme'>) {
   return {
     DEFAULT: {
       css: {

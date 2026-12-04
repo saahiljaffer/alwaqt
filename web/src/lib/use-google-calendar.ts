@@ -8,6 +8,7 @@ import {
   googleOAuth,
   GoogleRequestError,
   readCalendarCache,
+  readCalendarSnapshot,
   rememberCalendarAccount,
   saveCalendarSnapshot,
   type CalendarSnapshot,
@@ -79,10 +80,9 @@ export function useGoogleCalendar(start: string, end: string) {
         snapshot: previous?.key === key ? previous.snapshot : undefined,
         loading: !!token,
       }))
-      const cached = await readCalendarCache<CalendarSnapshot>([
-        account.sub,
-        range,
-      ]).catch(() => undefined)
+      const cached = await readCalendarSnapshot(account, start, end).catch(
+        () => undefined,
+      )
       if (signal.aborted) return
       if (cached) setLoad({ key, snapshot: cached, loading: !!token })
       if (!token) return
@@ -95,7 +95,7 @@ export function useGoogleCalendar(start: string, end: string) {
           signal,
         )
         if (signal.aborted) return
-        const snapshot = { events }
+        const snapshot = { events, syncedAt: Date.now() }
         setLoad({ key, snapshot })
         await saveCalendarSnapshot(account, range, snapshot).catch(() => {})
       } catch (error) {
