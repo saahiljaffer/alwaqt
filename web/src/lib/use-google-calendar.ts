@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
+import { watchCalendarRefresh } from './calendar-refresh'
 import {
-  calendarScope,
+  calendarScopes,
   fetchCalendarEvents,
   fetchGoogleAccount,
   googleClientId,
@@ -57,6 +58,17 @@ export function useGoogleCalendar(start: string, end: string) {
   }, [token])
 
   useEffect(() => {
+    if (!token) return
+    return watchCalendarRefresh(() => {
+      if (Date.now() >= token.expiresAt) {
+        setToken(null)
+      } else {
+        setRefresh((count) => count + 1)
+      }
+    })
+  }, [token])
+
+  useEffect(() => {
     if (!account) return
     const controller = new AbortController()
     const { signal } = controller
@@ -83,7 +95,7 @@ export function useGoogleCalendar(start: string, end: string) {
           signal,
         )
         if (signal.aborted) return
-        const snapshot = { events, updatedAt: Date.now() }
+        const snapshot = { events }
         setLoad({ key, snapshot })
         await saveCalendarSnapshot(account, range, snapshot).catch(() => {})
       } catch (error) {
@@ -113,14 +125,15 @@ export function useGoogleCalendar(start: string, end: string) {
       oauth
         .initTokenClient({
           client_id: googleClientId,
-          scope: `openid email ${calendarScope}`,
+          scope: ['openid', 'email', ...calendarScopes].join(' '),
           include_granted_scopes: false,
           callback: async (response) => {
             try {
               const value = response.access_token
+              const grantedScopes = response.scope?.split(' ') ?? []
               if (
                 !value ||
-                !response.scope?.split(' ').includes(calendarScope)
+                !calendarScopes.every((scope) => grantedScopes.includes(scope))
               ) {
                 setError('Allow calendar access to show your events.')
                 return

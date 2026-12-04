@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/20/solid'
-import { XMarkIcon } from '@heroicons/react/24/outline'
+import { UserCircleIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import clsx from 'clsx'
 import Script from 'next/script'
 import {
@@ -11,7 +11,8 @@ import {
   type CalendarEvent,
 } from '@/lib/google-calendar'
 import { useGoogleCalendar } from '@/lib/use-google-calendar'
-import dayjs from 'dayjs'
+import { watchCalendarRefresh } from '@/lib/calendar-refresh'
+import dayjs, { type Dayjs } from 'dayjs'
 import advancedFormat from 'dayjs/plugin/advancedFormat'
 import isSameOrAfter from 'dayjs/plugin/isSameOrAfter'
 import isSameOrBefore from 'dayjs/plugin/isSameOrBefore'
@@ -23,10 +24,9 @@ import {
   DialogBackdrop,
   DialogPanel,
   DialogTitle,
-  Menu,
-  MenuButton,
-  MenuItem,
-  MenuItems,
+  Popover,
+  PopoverButton,
+  PopoverPanel,
 } from '@headlessui/react'
 
 dayjs.extend(customParseFormat)
@@ -36,11 +36,14 @@ dayjs.extend(isSameOrAfter)
 dayjs.extend(advancedFormat)
 dayjs.extend(hijri)
 
+type PrimaryCalendar = 'hijri' | 'gregorian'
+
+const primaryCalendarKey = 'alwaqt-primary-calendar'
+
 type Holiday = {
   title: string
   date: string
   fallbackDate?: string
-  color: string
   busyStatus?: string
 }
 
@@ -49,7 +52,6 @@ type Day = {
   englishDate: string
   isCurrentMonth: boolean
   isToday: boolean
-  color: string | undefined
   events: Array<Holiday>
 }
 
@@ -57,315 +59,258 @@ const holidays: Array<Holiday> = [
   {
     title: 'Ashura',
     date: '1/10',
-    color: '11',
     busyStatus: 'BUSY',
   },
   {
     title: '10th of Imam Husayn (a)',
     date: '1/20',
-    color: '11',
   },
   {
     title: 'Shahadat of Imam Zayn al-Abidin (a)',
     date: '1/25',
-    color: '11',
   },
   {
     title: '20th of Imam Husayn (a)',
     date: '1/30',
     fallbackDate: '2/1',
-    color: '11',
   },
   {
     title: 'Shahadat of Imam Hasan (a)',
     date: '2/7',
-    color: '11',
   },
   {
     title: '30th of Imam Husayn (a)',
     date: '2/10',
-    color: '11',
   },
   {
     title: '40th of Imam Husayn (a) (Chehlum/Arbain)',
     date: '2/20',
-    color: '11',
     busyStatus: 'BUSY',
   },
   {
     title: 'Wafat of Prophet Muhammad (s)',
     date: '2/28',
-    color: '11',
   },
   {
     title: 'Shahadat of Imam Ali ar-Ridha (a)',
     date: '2/29',
-    color: '11',
   },
   {
     title: 'Wafat of Bibi Masuma Qum (a)',
     date: '3/4',
-    color: '11',
   },
   {
     title: 'Shahadat of Imam Hasan al-Askari (a)',
     date: '3/8',
-    color: '11',
   },
   {
     title: 'Eid az-Zahra (a)',
     date: '3/9',
-    color: '10',
   },
   {
     title: 'First Day of Imamat of Imam Mahdi (atfs)',
     date: '3/9',
-    color: '10',
   },
   {
     title: 'Wiladat of Prophet Muhammad (s)',
     date: '3/17',
-    color: '10',
   },
   {
     title: 'Wiladat of Imam Jafar as-Sadiq (a)',
     date: '3/17',
-    color: '10',
   },
   {
     title: 'Wiladat of Imam Hasan al-Askari',
     date: '4/10',
-    color: '10',
   },
   {
     title: 'Wiladat of Bibi Zaynab (a)',
     date: '5/5',
-    color: '10',
   },
   {
     title: 'First Fatimiyya - Shahadat of Bibi Fatima (a)',
     date: '5/13',
-    color: '11',
   },
   {
     title: 'Shahadat of Bibi Fatima (a)',
     date: '6/3',
-    color: '11',
   },
   {
     title: 'Wiladat of Bibi Fatima (a)',
     date: '6/20',
-    color: '10',
   },
   {
     title: 'Wiladat of Imam Muhammad al-Baqir (a)',
     date: '7/1',
-    color: '10',
   },
   {
     title: 'Shahadat of Imam Ali an-Naqi (a)',
     date: '7/3',
-    color: '11',
   },
   {
     title: 'Wiladat of Imam Muhammad at-Taqi (a)',
     date: '7/10',
-    color: '10',
   },
   {
     title: 'Wiladat of Imam Ali (a)',
     date: '7/13',
-    color: '10',
   },
   {
     title: 'Wafat of Bibi Zaynab (a)',
     date: '7/15',
-    color: '11',
   },
   {
     title: 'Shahadat of Imam Musa al-Kadhim (a)',
     date: '7/25',
-    color: '11',
   },
   {
     title: 'Wafat of Hazarat Abu Talib (a)',
     date: '7/26',
-    color: '11',
   },
   {
     title: 'Miraj & Mabath of Holy Prophet (s)',
     date: '7/27',
-    color: '10',
   },
   {
     title: 'Wiladat of Imam Husayn (a)',
     date: '8/3',
-    color: '10',
   },
   {
     title: 'Wiladat of Hazarat Abbas (a)',
     date: '8/4',
-    color: '10',
   },
   {
     title: 'Wiladat of Imam Ali Zayn al-Abidin (a)',
     date: '8/5',
-    color: '10',
   },
   {
     title: 'Wiladat of Imam Mahdi (atfs)',
     date: '8/15',
-    color: '10',
   },
   {
     title: 'Wafat of Bibi Khadija (a)',
     date: '9/10',
-    color: '11',
   },
   {
     title: 'Wiladat of Imam Hasan (a)',
     date: '9/15',
-    color: '10',
   },
   {
     title: 'Yawm-E-Zarbat of Imam Ali (a)',
     date: '9/19',
-    color: '11',
   },
   {
     title: 'Shahadat of Imam Ali (a)',
     date: '9/21',
-    color: '11',
   },
   {
     title: 'Laylatul Qadr',
     date: '9/23',
-    color: '10',
   },
   {
     title: 'Eid al-Fitr',
     date: '10/1',
-    color: '10',
     busyStatus: 'BUSY',
   },
   {
     title: 'Shahadat of Imam Jafar as-Sadiq (a)',
     date: '10/25',
-    color: '11',
   },
   {
     title: 'Wiladat of Imam Ali ar-Ridha (a)',
     date: '11/11',
-    color: '10',
   },
   {
     title: 'Shahadat of Imam Muhammad at-Taqi (a)',
     date: '11/29',
-    color: '11',
   },
   {
     title: 'Shahadat of Imam Muhammad al-Baqir (a)',
     date: '12/7',
-    color: '11',
   },
   {
     title: 'Shahadat of H. Muslim ibn Aqil (a)',
     date: '12/9',
-    color: '11',
   },
   {
     title: 'Eid al-Adha',
     date: '12/10',
-    color: '10',
     busyStatus: 'BUSY',
   },
   {
     title: 'Wiladat of Imam Ali an-Naqi (a)',
     date: '12/15',
-    color: '10',
   },
   {
     title: 'Eid al-Ghadir',
     date: '12/18',
-    color: '10',
   },
   {
     title: 'Shahadat of sons of H. Muslim ibn Aqil (a)',
     date: '12/22',
-    color: '11',
   },
   {
     title: 'Eid al-Mubahala',
     date: '12/24',
-    color: '10',
   },
 ]
 
-const generateCalendarArray = (startDate: any, endDate: any, month: number) => {
+function generateCalendarArray(startOfMonth: Dayjs, endOfMonth: Dayjs) {
   const today = dayjs()
-  let days: Array<Day> = []
+  const days: Day[] = []
+  const endOfWeek = endOfMonth.endOf('week')
 
   for (
-    let date = startDate;
-    date.isSameOrBefore(endDate);
+    let date = startOfMonth.startOf('week');
+    date.isSameOrBefore(endOfWeek);
     date = date.add(1, 'day')
   ) {
-    const dayOfMonth = date.iDay()
-    const hijriDay = Number.isFinite(dayOfMonth) ? dayOfMonth : null
-    let englishDate = date.format('YYYY-MM-DD')
-
-    let isCurrentMonth = false,
-      isToday = false,
-      color: string | undefined
-
-    if (hijriDay !== null && date.iMonth() === month - 1) {
-      isCurrentMonth = true
-    }
-
-    if (date.isSame(today, 'day')) {
-      isToday = true
-    }
-
-    color = holidays.find((holiday) => holiday.date === date.format('iM/iD'))
-      ?.color
-
+    const hijriDay = date.iDay()
+    const occasionDate = Number.isFinite(hijriDay) ? date.format('iM/iD') : null
     days.push({
-      hijriDay,
-      englishDate,
-      isCurrentMonth,
-      isToday,
-      color,
-      events: holidays.filter(
-        (holiday) => holiday.date === date.format('iM/iD'),
-      ),
+      hijriDay: occasionDate ? hijriDay : null,
+      englishDate: date.format('YYYY-MM-DD'),
+      isCurrentMonth:
+        date.isSameOrAfter(startOfMonth, 'day') &&
+        date.isSameOrBefore(endOfMonth, 'day'),
+      isToday: date.isSame(today, 'day'),
+      events: holidays.filter((holiday) => holiday.date === occasionDate),
     })
   }
 
   return days
 }
 
-function PrayerTimes({ date }: { date?: string }) {
+function PrayerTimes({ date, compact }: { date: string; compact: boolean }) {
   const [times, setTimes] = useState({
-    imsak: '0:00',
-    fajr: '0:00',
-    sunrise: '0:00',
-    dhuhr: '0:00',
-    sunset: '0:00',
-    maghrib: '0:00',
+    imsak: '–',
+    fajr: '–',
+    sunrise: '–',
+    dhuhr: '–',
+    sunset: '–',
+    maghrib: '–',
   })
   useEffect(() => {
-    dayjs.extend(customParseFormat)
-
-    const url = date ? `/api/timings/${date}` : '/api/timings'
-
-    fetch(url)
-      .then((res) => res.json())
-      .then((data) => setTimes(data))
+    const controller = new AbortController()
+    fetch(`/api/timings/${date}`, { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (data && !controller.signal.aborted) setTimes(data)
+      })
+      .catch(() => {})
+    return () => controller.abort()
   }, [date])
 
   return (
-    <ul className="grid grid-cols-3 gap-4 sm:grid-cols-6">
-      <li className="text-center">
+    <ul
+      className={clsx(
+        'grid grid-cols-3',
+        compact
+          ? 'gap-1 text-xs @min-[18rem]:grid-cols-5 @min-[22rem]:grid-cols-6'
+          : 'gap-3',
+      )}
+    >
+      <li className={clsx('text-center', compact && 'hidden @min-[22rem]:block')}>
         <p className="font-medium">Imsak</p>
         <p>{times.imsak}</p>
       </li>
@@ -373,7 +318,7 @@ function PrayerTimes({ date }: { date?: string }) {
         <p className="font-medium">Fajr</p>
         <p>{times.fajr}</p>
       </li>
-      <li className="text-center">
+      <li className={clsx('text-center', compact && 'hidden @min-[18rem]:block')}>
         <p className="font-medium">Sunrise</p>
         <p>{times.sunrise}</p>
       </li>
@@ -381,7 +326,7 @@ function PrayerTimes({ date }: { date?: string }) {
         <p className="font-medium">Dhuhr</p>
         <p>{times.dhuhr}</p>
       </li>
-      <li className="text-center">
+      <li className={clsx('text-center', compact && 'hidden @min-[18rem]:block')}>
         <p className="font-medium">Sunset</p>
         <p>{times.sunset}</p>
       </li>
@@ -394,22 +339,43 @@ function PrayerTimes({ date }: { date?: string }) {
 }
 
 function MonthView({
-  startDate,
-  endDate,
-  month,
+  startOfMonth,
+  endOfMonth,
+  primaryCalendar,
   todayJump,
   calendarEvents,
+  jaffariEvents,
 }: {
-  startDate: any
-  endDate: any
-  month: number
+  startOfMonth: Dayjs
+  endOfMonth: Dayjs
+  primaryCalendar: PrimaryCalendar
   todayJump: number
   calendarEvents: CalendarEvent[]
+  jaffariEvents: CalendarEvent[]
 }) {
   const [days, setDays] = useState<Day[]>([])
   useEffect(() => {
-    setDays(generateCalendarArray(startDate, endDate, month))
-  }, [startDate, endDate, setDays, month])
+    setDays(generateCalendarArray(startOfMonth, endOfMonth))
+  }, [startOfMonth, endOfMonth])
+  const grid = useRef<HTMLDivElement>(null)
+  const [eventLineLimit, setEventLineLimit] = useState(0)
+  const weekCount = days.length / 7
+  useEffect(() => {
+    if (!grid.current || !weekCount) return
+    const observer = new ResizeObserver(([entry]) => {
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+      const gap = Number.parseFloat(getComputedStyle(entry.target).rowGap)
+      const weekHeight = (entry.contentRect.height - (weekCount - 1) * gap) / weekCount
+      const eventGap = 0.125
+      // Match the date header, event lines, and bottom clearance. Gaps only go between lines.
+      const availableHeight = weekHeight / rem - 3.5 - 0.25
+      setEventLineLimit(
+        Math.max(0, Math.floor((availableHeight + eventGap) / (1.25 + eventGap))),
+      )
+    })
+    observer.observe(grid.current)
+    return () => observer.disconnect()
+  }, [weekCount])
   const todayCell = useRef<HTMLButtonElement>(null)
   const completedJump = useRef(0)
   useEffect(() => {
@@ -418,64 +384,108 @@ function MonthView({
       completedJump.current = todayJump
     }
   }, [days, todayJump])
-  const [selectedDay, setSelectedDay] = useState<Day | undefined>()
-  const [open, setOpen] = useState(false)
+  const [selectedDay, setSelectedDay] = useState<Day>()
+  const selectedCell = useRef<HTMLButtonElement | null>(null)
+  const [isDesktop, setIsDesktop] = useState(false)
+  const firstVisibleDate = startOfMonth.format('YYYY-MM-DD')
+  useEffect(() => setSelectedDay(undefined), [firstVisibleDate, primaryCalendar, todayJump])
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 64rem)')
+    function updateLayout() {
+      setIsDesktop(query.matches)
+    }
+    updateLayout()
+    query.addEventListener('change', updateLayout)
+    return () => query.removeEventListener('change', updateLayout)
+  }, [])
+
+  function closeDay() {
+    setSelectedDay(undefined)
+    if (isDesktop) selectedCell.current?.focus()
+  }
 
   return (
-    <div className="mx-2 flex flex-auto flex-col shadow ring-1 ring-black ring-opacity-5">
-      <div className="grid grid-cols-7 gap-px border-b border-slate-300 bg-slate-200 text-center text-xs font-semibold leading-6 text-slate-700 lg:flex-none">
-        <div className="bg-white py-2">
-          S<span className="sr-only sm:not-sr-only">un</span>
+    <div className="flex min-h-0 flex-1">
+      <div className="mx-2 flex min-w-0 flex-1 flex-col">
+        <div className="grid grid-cols-7 gap-px border-b border-slate-300 bg-slate-200 text-center text-xs font-semibold leading-6 text-slate-700 shrink-0">
+          <div className="bg-white py-2">
+            S<span className="sr-only sm:not-sr-only">un</span>
+          </div>
+          <div className="bg-white py-2">
+            M<span className="sr-only sm:not-sr-only">on</span>
+          </div>
+          <div className="bg-white py-2">
+            T<span className="sr-only sm:not-sr-only">ue</span>
+          </div>
+          <div className="bg-white py-2">
+            W<span className="sr-only sm:not-sr-only">ed</span>
+          </div>
+          <div className="bg-white py-2">
+            T<span className="sr-only sm:not-sr-only">hu</span>
+          </div>
+          <div className="bg-white py-2">
+            F<span className="sr-only sm:not-sr-only">ri</span>
+          </div>
+          <div className="bg-white py-2">
+            S<span className="sr-only sm:not-sr-only">at</span>
+          </div>
         </div>
-        <div className="bg-white py-2">
-          M<span className="sr-only sm:not-sr-only">on</span>
-        </div>
-        <div className="bg-white py-2">
-          T<span className="sr-only sm:not-sr-only">ue</span>
-        </div>
-        <div className="bg-white py-2">
-          W<span className="sr-only sm:not-sr-only">ed</span>
-        </div>
-        <div className="bg-white py-2">
-          T<span className="sr-only sm:not-sr-only">hu</span>
-        </div>
-        <div className="bg-white py-2">
-          F<span className="sr-only sm:not-sr-only">ri</span>
-        </div>
-        <div className="bg-white py-2">
-          S<span className="sr-only sm:not-sr-only">at</span>
-        </div>
-      </div>
-      <div className="flex flex-auto bg-slate-200 text-xs leading-6 text-slate-700">
         <div
-          className={clsx(
-            days.length === 42 ? 'grid-rows-6' : 'grid-rows-5',
-            'grid w-full grid-cols-7 gap-px',
-          )}
+          ref={grid}
+          className="grid min-h-0 flex-1 auto-rows-[minmax(3.5rem,1fr)] grid-cols-7 gap-px overflow-y-auto bg-slate-200 text-xs text-slate-700"
         >
           {days.map((day) => {
             const personalEvents = eventsOnDay(calendarEvents, day.englishDate)
+            const communityEvents = eventsOnDay(jaffariEvents, day.englishDate)
+            const eventLines = [
+              ...day.events.map((event) => ({
+                id: event.title,
+                title: event.title,
+                start: null,
+                color: 'font-medium',
+              })),
+              ...communityEvents.map((event) => ({
+                ...event,
+                start: event.allDay ? null : event.start,
+                color: 'bg-olive-200 text-olive-950',
+              })),
+              ...personalEvents.map((event) => ({
+                ...event,
+                start: event.allDay ? null : event.start,
+                color: 'bg-sky-100 text-sky-900',
+              })),
+            ]
+            const isSelected = selectedDay?.englishDate === day.englishDate
+            const gregorianDay = Number(day.englishDate.slice(-2))
+            const primaryDay = primaryCalendar === 'hijri' ? day.hijriDay : gregorianDay
+            const secondaryDay = primaryCalendar === 'hijri' ? gregorianDay : day.hijriDay
+            const hasOverflow = eventLines.length > eventLineLimit
+            const visibleEventCount = hasOverflow
+              ? Math.max(0, eventLineLimit - 1)
+              : eventLines.length
             return (
               <button
                 key={day.englishDate}
                 ref={day.isToday && day.isCurrentMonth ? todayCell : undefined}
-                disabled={day.hijriDay === null}
+                disabled={primaryDay === null}
+                aria-expanded={isSelected}
                 className={clsx(
-                  day.isCurrentMonth && day.color !== '10' && day.color !== '11'
+                  day.events.length > 0
+                    ? 'bg-olive-100 font-semibold text-olive-950'
+                    : day.isCurrentMonth
                     ? 'bg-white'
                     : 'bg-slate-50 text-slate-500',
-                  day.color === '10' && 'bg-teal-600 font-semibold text-white',
-                  day.color === '11' && 'bg-slate-600 font-semibold text-white',
-                  'relative flex w-full cursor-pointer flex-col justify-start text-start disabled:cursor-default',
+                  isSelected && 'ring-2 ring-olive-600 ring-inset',
+                  'relative flex min-w-0 w-full cursor-pointer flex-col justify-start overflow-hidden text-start disabled:cursor-default',
                 )}
-                onClick={() => {
+                onClick={(event) => {
+                  selectedCell.current = event.currentTarget
                   setSelectedDay(day)
-                  setOpen(true)
                 }}
               >
                 <time
                   dateTime={day.englishDate}
-                  className="flex w-full flex-col items-end gap-0.5 px-1 pt-2 leading-5 sm:px-3"
+                  className="flex h-[3.5rem] w-full shrink-0 flex-col items-end px-1 pt-0.5 leading-4 sm:px-3"
                 >
                   <span
                     className={clsx(
@@ -485,200 +495,235 @@ function MonthView({
                     )}
                   >
                     {day.isToday && <span className="sr-only">Today, </span>}
-                    {day.hijriDay}
+                    {primaryDay}
                   </span>
-                  <span className="w-8 text-center text-xs opacity-80 sm:w-9">
-                    {Number(day.englishDate.slice(-2))}
+                  <span className="-mt-0.5 w-8 text-center text-xs opacity-80 sm:w-9">
+                    {secondaryDay}
                   </span>
                 </time>
-                {day.events.length > 0 && (
-                  <ol className="hidden px-3 py-2 sm:block">
-                    {day.events.slice(0, 2).map((event: any) => (
-                      <li key={event.title}>
-                        <a href={event.href} className="group flex">
-                          <p className="flex-auto font-medium leading-4">
-                            {event.title}
-                          </p>
-                          <time
-                            dateTime={event.datetime}
-                            className="ml-3 hidden flex-none xl:block"
-                          >
-                            {event.time}
-                          </time>
-                        </a>
-                      </li>
-                    ))}
-                    {day.events.length > 2 && (
-                      <li className="text-slate-500">
-                        + {day.events.length - 2} more
-                      </li>
-                    )}
-                  </ol>
-                )}
-                {personalEvents.length > 0 && (
-                  <span className="mt-1 block w-full min-w-0 px-1 sm:px-3">
-                    <span className="rounded bg-sky-100 px-1 text-sky-900 sm:hidden">
-                      {personalEvents.length}
-                      <span className="sr-only"> Google Calendar events</span>
-                    </span>
-                    <span className="hidden truncate rounded bg-sky-100 px-1 text-sky-900 sm:block">
-                      {personalEvents[0].title}
-                    </span>
-                    {personalEvents.length > 1 && (
-                      <span className="hidden sm:block">
-                        + {personalEvents.length - 1} more
+                <span className="grid w-full gap-y-0.5 px-1 sm:px-3">
+                  {eventLines.slice(0, visibleEventCount).map((event) => {
+                    let label = event.title
+                    if (event.start) {
+                      const start = dayjs(event.start)
+                      const time = start.format(start.minute() === 0 ? 'ha' : 'h:mma')
+                      label = `${time} • ${event.title}`
+                    }
+                    return (
+                      <span
+                        key={event.id}
+                        title={label}
+                        className={clsx('block h-5 truncate rounded-sm px-1 leading-5', event.color)}
+                      >
+                        {label}
                       </span>
-                    )}
-                  </span>
-                )}
+                    )
+                  })}
+                  {hasOverflow && (
+                    <span className={eventLineLimit ? 'block h-5 truncate px-1 leading-5' : 'sr-only'}>
+                      +{eventLines.length - visibleEventCount}
+                      <span className="sr-only sm:not-sr-only"> more</span>
+                    </span>
+                  )}
+                </span>
               </button>
             )
           })}
         </div>
       </div>
-      <Modal
-        selectedDay={selectedDay}
-        open={open}
-        setOpen={setOpen}
-        calendarEvents={
-          selectedDay
-            ? eventsOnDay(calendarEvents, selectedDay.englishDate)
-            : []
-        }
-      />
+      {selectedDay && (
+        <DayDetails
+          day={selectedDay}
+          isDesktop={isDesktop}
+          primaryCalendar={primaryCalendar}
+          onClose={closeDay}
+          events={eventsOnDay(
+            [...jaffariEvents, ...calendarEvents],
+            selectedDay.englishDate,
+          )}
+        />
+      )}
     </div>
   )
 }
 
-function Modal({
-  selectedDay,
-  open,
-  setOpen,
-  calendarEvents,
+function DayDetails({
+  day,
+  isDesktop,
+  primaryCalendar,
+  onClose,
+  events,
 }: {
-  selectedDay: Day | undefined
-  open: boolean
-  setOpen: (open: boolean) => void
-  calendarEvents: CalendarEvent[]
+  day: Day
+  isDesktop: boolean
+  primaryCalendar: PrimaryCalendar
+  onClose: () => void
+  events: CalendarEvent[]
 }) {
-  return (
-    <Dialog open={open} onClose={setOpen} className="relative z-10">
-      <DialogBackdrop
-        transition
-        className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity data-[closed]:opacity-0 data-[enter]:duration-300 data-[leave]:duration-200 data-[enter]:ease-out data-[leave]:ease-in"
-      />
-
-      <div className="fixed inset-0 z-10 w-screen overflow-y-auto">
-        <div className="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
-          <DialogPanel
-            transition
-            className="relative transform overflow-hidden rounded-lg bg-white px-4 pb-4 pt-5 text-left shadow-xl transition-all data-[closed]:translate-y-4 data-[closed]:opacity-0 data-[enter]:duration-300 data-[leave]:duration-200 data-[enter]:ease-out data-[leave]:ease-in sm:my-8 sm:w-full sm:max-w-lg sm:p-6 data-[closed]:sm:translate-y-0 data-[closed]:sm:scale-95"
-          >
-            <div className="absolute right-0 top-0 hidden pr-4 pt-4 sm:block">
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="rounded-md bg-white text-gray-400 hover:text-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-              >
-                <span className="sr-only">Close</span>
-                <XMarkIcon aria-hidden="true" className="h-6 w-6" />
-              </button>
-            </div>
-            <div className="sm:flex sm:items-start">
-              <div className="mt-3 w-full text-center sm:mx-4 sm:mt-0 sm:text-left">
-                <DialogTitle
-                  as="h3"
-                  className="text-base font-semibold leading-6 text-gray-900"
-                >
-                  {dayjs(selectedDay?.englishDate).format('iD iMMMM iYYYY')}
-                </DialogTitle>
-                <div className="my-2">
-                  {selectedDay?.events.map((event) => (
-                    <p key={event.title}>
-                      <span className="font-semibold">{event.title}</span>
-                    </p>
-                  ))}
-                </div>
-                {calendarEvents.length > 0 && (
-                  <ul
-                    aria-label="Google Calendar events"
-                    className="mb-4 space-y-1 text-sm"
-                  >
-                    {calendarEvents.map((event) => (
-                      <li
-                        key={event.id}
-                        className="rounded bg-sky-50 px-2 py-1 text-sky-950"
-                      >
-                        <span className="mr-2 text-sky-800">
-                          {event.allDay
-                            ? 'All day'
-                            : dayjs(event.start).format('h:mm A')}
-                        </span>
-                        {event.title}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <PrayerTimes date={selectedDay?.englishDate} />
-              </div>
-            </div>
-          </DialogPanel>
+  const date = dayjs(day.englishDate)
+  const hijriDate = day.hijriDay === null ? null : date.format('iD iMMMM iYYYY')
+  const gregorianDate = date.format('ddd, MMM D, YYYY')
+  const title = primaryCalendar === 'hijri' ? hijriDate ?? gregorianDate : gregorianDate
+  const subtitle = primaryCalendar === 'hijri' ? gregorianDate : hijriDate
+  const sortedEvents = [...events].sort(
+    (left, right) =>
+      Number(right.allDay) - Number(left.allDay) ||
+      Date.parse(left.start) - Date.parse(right.start),
+  )
+  const content = (
+    <>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          {isDesktop ? (
+            <h2
+              id="day-details-heading"
+              aria-live="polite"
+              className="text-lg font-semibold leading-tight text-slate-900"
+            >
+              {title}
+            </h2>
+          ) : (
+            <DialogTitle className="text-lg font-semibold leading-tight text-slate-900">
+              {title}
+            </DialogTitle>
+          )}
+          <p className="text-sm leading-tight text-slate-600">
+            {subtitle}
+          </p>
         </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close day details"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100"
+        >
+          <XMarkIcon aria-hidden="true" className="h-5 w-5" />
+        </button>
+      </div>
+
+      {(day.events.length > 0 || sortedEvents.length > 0) && (
+        <ul aria-label="Events" className="mt-4 space-y-1 text-sm">
+          {day.events.map((event) => (
+            <li
+              key={event.title}
+              className="rounded-sm bg-olive-100 px-2 py-1 font-medium text-olive-950"
+            >
+              {event.title}
+            </li>
+          ))}
+          {sortedEvents.map((event) => (
+            <li
+              key={event.id}
+              className={clsx(
+                'rounded-sm px-2 py-1',
+                event.id.startsWith('jaffari:')
+                  ? 'bg-olive-100 text-olive-950'
+                  : 'bg-sky-50 text-sky-950',
+              )}
+            >
+              <span className="mr-2 opacity-80">
+                {event.allDay ? 'All day' : dayjs(event.start).format('h:mm A')}
+              </span>
+              {event.title}
+              {event.calendarName && (
+                <span className="block text-xs opacity-80">{event.calendarName}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <section className="@container mt-4 border-t border-slate-200 pt-3">
+        <h3 className="mb-2 text-sm font-semibold text-slate-900">Prayer times</h3>
+        <PrayerTimes key={day.englishDate} date={day.englishDate} compact={!isDesktop} />
+      </section>
+    </>
+  )
+
+  if (isDesktop) {
+    return (
+      <aside
+        key={day.englishDate}
+        aria-labelledby="day-details-heading"
+        className="w-80 shrink-0 overflow-y-auto border-l border-slate-200 bg-white p-4 xl:w-96"
+      >
+        {content}
+      </aside>
+    )
+  }
+
+  return (
+    <Dialog open onClose={onClose} className="relative z-30">
+      <DialogBackdrop className="fixed inset-0 bg-slate-900/30" />
+      <div className="fixed inset-0 flex items-end">
+        <DialogPanel className="max-h-[85dvh] w-full overflow-y-auto overscroll-contain rounded-t-2xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl">
+          {content}
+        </DialogPanel>
       </div>
     </Dialog>
   )
 }
 
-function GoogleCalendarControl({
+function CalendarMenu({
   calendar,
+  primaryCalendar,
+  onCalendarChange,
 }: {
   calendar: ReturnType<typeof useGoogleCalendar>
+  primaryCalendar: PrimaryCalendar
+  onCalendarChange: (value: PrimaryCalendar) => void
 }) {
   const [scriptReady, setScriptReady] = useState(false)
   const [scriptFailed, setScriptFailed] = useState(false)
-  const buttonClass =
-    'rounded-md border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50'
   const itemClass =
-    'block w-full rounded px-3 py-2 text-left text-sm data-[focus]:bg-slate-100 disabled:opacity-50'
-
-  if (!googleClientId) return null
+    'block w-full rounded-sm px-2 py-1.5 text-left text-sm hover:bg-slate-100 disabled:opacity-50'
+  const status = calendar.status || (scriptFailed
+    ? 'Google sign-in could not load.'
+    : calendar.loading ? 'Refreshing events…' : '')
 
   return (
-    <div className="min-w-0 text-right">
-      <Script
-        src="https://accounts.google.com/gsi/client"
-        onReady={() => setScriptReady(true)}
-        onError={() => setScriptFailed(true)}
-      />
-      {calendar.account ? (
-        <Menu as="div" className="relative">
-          <MenuButton className={buttonClass}>Google Calendar</MenuButton>
-          <MenuItems
-            anchor="bottom end"
-            className="z-20 w-64 rounded-md border border-slate-200 bg-white p-1 text-left shadow-lg"
+    <Popover>
+      {googleClientId && (
+        <Script
+          src="https://accounts.google.com/gsi/client"
+          onReady={() => setScriptReady(true)}
+          onError={() => setScriptFailed(true)}
+        />
+      )}
+      <PopoverButton
+        aria-label="Calendar and account settings"
+        className="inline-flex size-9 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100"
+      >
+        <UserCircleIcon className="h-6 w-6" aria-hidden="true" />
+      </PopoverButton>
+      <PopoverPanel
+        anchor="bottom end"
+        className="z-20 w-64 rounded-md border border-slate-200 bg-white p-3 text-slate-900 shadow-lg"
+      >
+        <label className="block text-sm font-medium">
+          Primary calendar
+          <select
+            value={primaryCalendar}
+            onChange={(event) => onCalendarChange(event.currentTarget.value === 'gregorian' ? 'gregorian' : 'hijri')}
+            className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 font-normal"
           >
-            {calendar.account.email && (
-              <p className="break-all px-3 py-2 text-xs text-slate-600">
-                {calendar.account.email}
-              </p>
+            <option value="hijri">Hijri</option>
+            <option value="gregorian">Gregorian</option>
+          </select>
+        </label>
+        {googleClientId && (
+          <div className="mt-3 border-t border-slate-200 pt-2">
+            {calendar.account?.email && (
+              <p className="break-all px-2 pb-1 text-xs text-slate-600">{calendar.account.email}</p>
             )}
-            <MenuItem>
-              <button
-                type="button"
-                className={itemClass}
-                disabled={
-                  calendar.connected
-                    ? calendar.loading
-                    : !scriptReady || calendar.connecting
-                }
-                onClick={
-                  calendar.connected ? calendar.refresh : calendar.connect
-                }
-              >
-                {calendar.connected ? 'Refresh' : 'Reconnect'}
-              </button>
-            </MenuItem>
-            <MenuItem>
+            <button
+              type="button"
+              className={itemClass}
+              disabled={calendar.connected ? calendar.loading : !scriptReady || !calendar.ready || calendar.connecting}
+              onClick={calendar.connected ? calendar.refresh : calendar.connect}
+            >
+              {calendar.connected ? 'Refresh' : calendar.connecting ? 'Connecting…' : calendar.account ? 'Reconnect' : 'Sign in with Google'}
+            </button>
+            {calendar.account && (
               <button
                 type="button"
                 className={itemClass}
@@ -687,56 +732,102 @@ function GoogleCalendarControl({
               >
                 Disconnect
               </button>
-            </MenuItem>
-          </MenuItems>
-        </Menu>
-      ) : (
-        <button
-          type="button"
-          className={buttonClass}
-          disabled={!scriptReady || !calendar.ready || calendar.connecting}
-          onClick={calendar.connect}
-        >
-          {calendar.connecting ? 'Connecting…' : 'Connect Google Calendar'}
-        </button>
-      )}
-      <div role="status" className="mt-1 text-xs text-slate-600 empty:mt-0">
-        {calendar.status ||
-          (scriptFailed
-            ? 'Google sign-in could not load.'
-            : calendar.loading
-            ? 'Refreshing events…'
-            : calendar.snapshot
-            ? `Updated ${new Date(
-                calendar.snapshot.updatedAt,
-              ).toLocaleString()}`
-            : calendar.account && !calendar.connected
-            ? 'Reconnect to load events.'
-            : '')}
-      </div>
-    </div>
+            )}
+            {status && <p role="status" className="px-2 pt-1 text-xs text-slate-600">{status}</p>}
+          </div>
+        )}
+      </PopoverPanel>
+    </Popover>
   )
 }
 
-function getCurrentMonth() {
-  const today = dayjs()
-  if (Number.isFinite(today.iDay())) {
-    return { year: today.iYear(), month: today.iMonth() + 1 }
-  }
+function hijriMonthStart(year: number, month: number) {
+  return dayjs(`${year}-${month}-01`, 'iYYYY-iM-iDD')
+}
 
-  const { first, last } = hijriMonthBounds
-  const firstDate = dayjs(`${first.year}-${first.month}-01`, 'iYYYY-iM-iDD')
-  return today.isBefore(firstDate) ? first : last
+function followingHijriMonth(year: number, month: number) {
+  return month === 12
+    ? hijriMonthStart(year + 1, 1)
+    : hijriMonthStart(year, month + 1)
+}
+
+const { first, last } = hijriMonthBounds
+const firstSupportedDate = hijriMonthStart(first.year, first.month)
+const lastSupportedDate = followingHijriMonth(last.year, last.month).subtract(1, 'day')
+
+function supportedDate(date: Dayjs) {
+  if (date.isBefore(firstSupportedDate, 'day')) return firstSupportedDate
+  if (date.isAfter(lastSupportedDate, 'day')) return lastSupportedDate
+  return date
+}
+
+function formatHijriRange(start: Dayjs, end: Dayjs) {
+  const firstDay = supportedDate(start)
+  const lastDay = supportedDate(end)
+  const startFormat =
+    firstDay.iYear() !== lastDay.iYear()
+      ? 'iD iMMMM iYYYY'
+      : firstDay.iMonth() !== lastDay.iMonth()
+        ? 'iD iMMMM'
+        : 'iD'
+  return `${firstDay.format(startFormat)} – ${lastDay.format('iD iMMMM iYYYY')}`
 }
 
 export default function Page() {
-  const [{ year, month }, setMonth] = useState(getCurrentMonth)
-  const [todayJump, setTodayJump] = useState(0)
-  const { first, last } = hijriMonthBounds
+  const [primaryCalendar, setPrimaryCalendar] = useState<PrimaryCalendar>('hijri')
+  const [anchorDate, setAnchorDate] = useState(() =>
+    supportedDate(dayjs()).format('YYYY-MM-DD'),
+  )
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(primaryCalendarKey) === 'gregorian') setPrimaryCalendar('gregorian')
+    } catch {}
+  }, [])
 
-  const startOfMonth = dayjs(`${year}-${month}-01`, 'iYYYY-iM-iDD')
-  const nextMonth = month === 12 ? `${year + 1}-1` : `${year}-${month + 1}`
-  const endOfMonth = dayjs(`${nextMonth}-01`, 'iYYYY-iM-iDD').subtract(1, 'day')
+  function changePrimaryCalendar(value: PrimaryCalendar) {
+    setPrimaryCalendar(value)
+    try {
+      localStorage.setItem(primaryCalendarKey, value)
+    } catch {}
+  }
+  const [todayJump, setTodayJump] = useState(0)
+  const [jaffariEvents, setJaffariEvents] = useState<CalendarEvent[]>([])
+  useEffect(() => {
+    const controller = new AbortController()
+    let loading = false
+    async function refreshJaffari() {
+      if (loading) return
+      loading = true
+      try {
+        const response = await fetch('/api/jaffari', { signal: controller.signal })
+        if (!response.ok) return
+        const events: CalendarEvent[] = await response.json()
+        if (!controller.signal.aborted) setJaffariEvents(events)
+      } catch {
+        // Keep the last successful response available if the feed is down.
+      } finally {
+        loading = false
+      }
+    }
+
+    void refreshJaffari()
+    const stopWatching = watchCalendarRefresh(refreshJaffari)
+    return () => {
+      stopWatching()
+      controller.abort()
+    }
+  }, [])
+
+  const date = dayjs(anchorDate)
+  const isHijri = primaryCalendar === 'hijri'
+  const startOfMonth = isHijri
+    ? hijriMonthStart(date.iYear(), date.iMonth() + 1)
+    : date.startOf('month')
+  const endOfMonth = isHijri
+    ? followingHijriMonth(date.iYear(), date.iMonth() + 1).subtract(1, 'day')
+    : date.endOf('month').startOf('day')
+  const previousDate = startOfMonth.subtract(1, 'day')
+  const nextDate = endOfMonth.add(1, 'day')
   const startDate = startOfMonth.startOf('week')
   const endDate = endOfMonth.endOf('week')
   // All-day events are interpreted in the Google calendar's time zone.
@@ -753,21 +844,25 @@ export default function Page() {
     .replace(/\s*–\s*/g, ' – ')
 
   return (
-    <div className="col-span-3 flex h-full min-h-screen w-full flex-col tabular-nums">
-      <header className="border-b border-slate-200">
+    <div className="col-span-3 flex h-dvh max-h-screen w-full flex-col overflow-hidden tabular-nums">
+      <header className="shrink-0 border-b border-slate-200">
         <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2 sm:px-6">
           <button
             type="button"
             aria-label="alwaqt, go to today"
             className="cursor-pointer appearance-none border-0 bg-transparent p-0 font-semibold text-slate-900"
             onClick={() => {
-              setMonth(getCurrentMonth())
+              setAnchorDate(supportedDate(dayjs()).format('YYYY-MM-DD'))
               setTodayJump((jump) => jump + 1)
             }}
           >
             alwaqt
           </button>
-          <GoogleCalendarControl calendar={calendar} />
+          <CalendarMenu
+            calendar={calendar}
+            primaryCalendar={primaryCalendar}
+            onCalendarChange={changePrimaryCalendar}
+          />
         </div>
 
         <div className="flex justify-center px-3 py-4 sm:px-6">
@@ -776,24 +871,18 @@ export default function Page() {
               type="button"
               aria-label="Previous month"
               className="flex h-8 w-8 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 disabled:opacity-40"
-              disabled={year === first.year && month === first.month}
-              onClick={() => {
-                if (month === 1) {
-                  setMonth({ year: year - 1, month: 12 })
-                } else {
-                  setMonth({ year, month: month - 1 })
-                }
-              }}
+              disabled={!startOfMonth.isAfter(firstSupportedDate, 'day')}
+              onClick={() => setAnchorDate(supportedDate(previousDate).format('YYYY-MM-DD'))}
             >
               <ChevronLeftIcon className="h-5 w-5" aria-hidden="true" />
             </button>
 
             <div className="px-1 text-center">
               <h1 className="text-lg font-semibold leading-8 text-slate-900 sm:text-xl">
-                {startOfMonth.format('iMMMM iYYYY')}
+                {startOfMonth.format(isHijri ? 'iMMMM iYYYY' : 'MMMM YYYY')}
               </h1>
               <p className="text-xs text-slate-600 sm:text-sm">
-                {gregorianRange}
+                {isHijri ? gregorianRange : formatHijriRange(startOfMonth, endOfMonth)}
               </p>
             </div>
 
@@ -801,14 +890,8 @@ export default function Page() {
               type="button"
               aria-label="Next month"
               className="flex h-8 w-8 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 disabled:opacity-40"
-              disabled={year === last.year && month === last.month}
-              onClick={() => {
-                if (month === 12) {
-                  setMonth({ year: year + 1, month: 1 })
-                } else {
-                  setMonth({ year, month: month + 1 })
-                }
-              }}
+              disabled={!endOfMonth.isBefore(lastSupportedDate, 'day')}
+              onClick={() => setAnchorDate(supportedDate(nextDate).format('YYYY-MM-DD'))}
             >
               <ChevronRightIcon className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -816,11 +899,12 @@ export default function Page() {
         </div>
       </header>
       <MonthView
-        startDate={startDate}
-        endDate={endDate}
-        month={month}
+        startOfMonth={startOfMonth}
+        endOfMonth={endOfMonth}
+        primaryCalendar={primaryCalendar}
         todayJump={todayJump}
         calendarEvents={calendar.snapshot?.events ?? []}
+        jaffariEvents={jaffariEvents}
       />
     </div>
   )

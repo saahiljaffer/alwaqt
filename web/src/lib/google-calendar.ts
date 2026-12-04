@@ -1,5 +1,7 @@
-export const calendarScope =
-  'https://www.googleapis.com/auth/calendar.events.owned.readonly'
+export const calendarScopes = [
+  'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+  'https://www.googleapis.com/auth/calendar.events.readonly',
+]
 export const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID
 
 export type GoogleAccount = { sub: string; email?: string }
@@ -9,8 +11,9 @@ export type CalendarEvent = {
   start: string
   end: string
   allDay: boolean
+  calendarName?: string
 }
-export type CalendarSnapshot = { events: CalendarEvent[]; updatedAt: number }
+export type CalendarSnapshot = { events: CalendarEvent[] }
 
 type TokenResponse = {
   access_token?: string
@@ -64,12 +67,54 @@ export async function fetchGoogleAccount(token: string) {
 }
 
 type EventDate = { date?: string; dateTime?: string }
+type ReadableCalendar = {
+  id: string
+  summary: string
+  summaryOverride?: string
+}
+type CalendarListPage = {
+  nextPageToken?: string
+  items?: ReadableCalendar[]
+}
 type EventPage = {
   nextPageToken?: string
   items?: { id: string; summary?: string; start?: EventDate; end?: EventDate }[]
 }
 
 export async function fetchCalendarEvents(
+  token: string,
+  start: string,
+  end: string,
+  signal: AbortSignal,
+) {
+  const query = new URLSearchParams({
+    minAccessRole: 'reader',
+    fields: 'nextPageToken,items(id,summary,summaryOverride)',
+  })
+  const calendars: ReadableCalendar[] = []
+  do {
+    const page = await googleGet<CalendarListPage>(
+      `https://www.googleapis.com/calendar/v3/users/me/calendarList?${query}`,
+      token,
+      signal,
+    )
+    calendars.push(...(page.items ?? []))
+    if (!page.nextPageToken) break
+    query.set('pageToken', page.nextPageToken)
+  } while (true)
+
+  const events = await Promise.all(
+    calendars.map((calendar) =>
+      fetchEventsForCalendar(calendar, token, start, end, signal),
+    ),
+  )
+  return events
+    .flat()
+    .sort((left, right) => Date.parse(left.start) - Date.parse(right.start))
+}
+
+async function fetchEventsForCalendar(
+  calendar: ReadableCalendar,
   token: string,
   start: string,
   end: string,
@@ -85,7 +130,9 @@ export async function fetchCalendarEvents(
   const events: CalendarEvent[] = []
   do {
     const page = await googleGet<EventPage>(
-      `https://www.googleapis.com/calendar/v3/calendars/primary/events?${query}`,
+      `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(
+        calendar.id,
+      )}/events?${query}`,
       token,
       signal,
     )
@@ -94,11 +141,12 @@ export async function fetchCalendarEvents(
       const end = item.end?.date ?? item.end?.dateTime
       if (start && end) {
         events.push({
-          id: item.id,
+          id: JSON.stringify([calendar.id, item.id]),
           title: item.summary || 'Busy',
           start,
           end,
           allDay: !!item.start?.date,
+          calendarName: calendar.summaryOverride || calendar.summary,
         })
       }
     }

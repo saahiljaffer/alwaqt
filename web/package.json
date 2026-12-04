@@ -32,6 +32,7 @@
     "firebase": "^10.12.2",
     "flexsearch": "^0.7.31",
     "framer-motion": "7.8.1",
+    "ical.js": "^2.2.1",
     "ics": "^3.7.6",
     "mdast-util-to-string": "^3.2.0",
     "mdx-annotations": "^0.1.1",
