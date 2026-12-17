@@ -87,7 +87,7 @@ private struct PrayerView: View {
                 .font(.headline)
                 if tomorrow { Text("Tomorrow").font(.caption) }
             } else {
-                Text("Open Alwaqt").font(.headline)
+                Text("Open alwaqt").font(.headline)
             }
             Text(entry.day?.hijri ?? "Prayer times").font(.caption)
         }
@@ -141,7 +141,7 @@ private struct PrayerView: View {
                     Text(entry.schedule?.location ?? "").font(.caption2.weight(.medium)).foregroundStyle(mint)
                 }
             } else {
-                Label("Open Alwaqt for prayer times", systemImage: "arrow.up.right")
+                Label("Open alwaqt for prayer times", systemImage: "arrow.up.right")
                     .font(.subheadline.weight(.medium)).lineLimit(2).foregroundStyle(gold)
             }
         }
@@ -170,7 +170,7 @@ struct AlwaqtWidget: Widget {
         StaticConfiguration(kind: WidgetSchedule.kind, provider: Provider()) { entry in
             PrayerView(entry: entry)
         }
-        .configurationDisplayName("Alwaqt")
+        .configurationDisplayName("alwaqt")
         .description("See the Hijri date and the next prayer for your selected location.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
     }
