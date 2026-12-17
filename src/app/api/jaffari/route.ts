@@ -1,16 +1,21 @@
 import ICAL from 'ical.js'
 import type { CalendarEvent } from '@/lib/google-calendar'
+import { centres, resolveCentre } from '@/lib/centres'
 
 const feed =
-  'https://jaffari.org/?post_type=tribe_events&tribe_events_cat=jcc&ical=1&eventDisplay=list'
+  'https://jaffari.org/?post_type=tribe_events&ical=1&eventDisplay=list'
 
 function eventDate(date: InstanceType<typeof ICAL.Time>) {
   return date.isDate ? date.toString() : date.toJSDate().toISOString()
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const centre = resolveCentre(new URL(request.url).searchParams.get('centre'))
+  const url = new URL(feed)
+  // Zainabiya Community Centre still uses the ZIC category on jaffari.org.
+  url.searchParams.set('tribe_events_cat', centre === 'zcc' ? 'zic' : centre)
   try {
-    const response = await fetch(feed, {
+    const response = await fetch(url, {
       next: { revalidate: 3600 },
       signal: AbortSignal.timeout(10000),
     })
@@ -35,7 +40,7 @@ export async function GET() {
         start,
         end: eventDate(event.endDate),
         allDay: event.startDate.isDate,
-        calendarName: 'Jaffari Community Centre',
+        calendarName: centres[centre],
         description: event.description || undefined,
         location: event.location || undefined,
         url: component.getFirstPropertyValue('url')?.toString(),

@@ -13,7 +13,12 @@ import {
   googleClientId,
   type CalendarEvent,
 } from '@/lib/google-calendar'
-import { useGoogleCalendar } from '@/lib/use-google-calendar'
+import { PrayerTracker, PrayerSession } from '@/components/PrayerTracker'
+import { centres } from '@/lib/centres'
+import { feeds, readState, writeState } from '@/lib/local-state'
+import { guest } from '@/lib/state-model'
+import { useLocalState } from '@/lib/use-local-state'
+import { useGoogleCalendar, useGoogleSession } from '@/lib/use-google-calendar'
 import { watchCalendarRefresh } from '@/lib/calendar-refresh'
 import { useNojumiPrayerTimes } from '@/lib/use-nojumi-prayer-times'
 import dayjs, { type Dayjs } from 'dayjs'
@@ -502,16 +507,19 @@ function Agenda({
           prayerTimes={prayerTimes}
         />
       </section>
+      <PrayerTracker date={day.englishDate} />
     </>
   )
 }
 
 function CalendarMenu({
+  local,
   calendar,
   primaryCalendar,
   onCalendarChange,
   prayerTimes,
 }: {
+  local: ReturnType<typeof useLocalState>
   calendar: ReturnType<typeof useGoogleCalendar>
   primaryCalendar: PrimaryCalendar
   onCalendarChange: (value: PrimaryCalendar) => void
@@ -521,13 +529,8 @@ function CalendarMenu({
   const [scriptFailed, setScriptFailed] = useState(false)
   const itemClass =
     'block w-full rounded-sm px-2 py-1.5 text-left text-sm hover:bg-slate-100 disabled:opacity-50'
-  const status =
-    calendar.status ||
-    (scriptFailed
-      ? 'Google sign-in could not load.'
-      : calendar.loading
-      ? 'Refreshing events…'
-      : '')
+  const accountError =
+    calendar.error || (scriptFailed ? 'Google sign-in could not load.' : '')
 
   return (
     <Popover>
@@ -546,7 +549,7 @@ function CalendarMenu({
       </PopoverButton>
       <PopoverPanel
         anchor="bottom end"
-        className="z-20 w-64 rounded-md border border-slate-200 bg-white p-3 text-slate-900 shadow-lg"
+        className="z-20 max-h-[calc(100dvh-4rem)] overflow-y-auto w-72 rounded-md border border-slate-200 bg-white p-3 text-slate-900 shadow-lg"
       >
         <label className="block text-sm font-medium">
           Primary calendar
@@ -563,6 +566,22 @@ function CalendarMenu({
           >
             <option value="hijri">Hijri</option>
             <option value="gregorian">Gregorian</option>
+          </select>
+        </label>
+        <label className="mt-3 block text-sm font-medium">
+          Community centre
+          <select
+            value={local.centre}
+            onChange={(event) =>
+              local.save('centre', event.currentTarget.value)
+            }
+            className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 font-normal"
+          >
+            {Object.entries(centres).map(([id, name]) => (
+              <option key={id} value={id}>
+                {name} ({id.toUpperCase()})
+              </option>
+            ))}
           </select>
         </label>
         <div className="mt-3 border-t border-slate-200 pt-2">
@@ -589,7 +608,7 @@ function CalendarMenu({
               disabled={prayerTimes.locating}
               onClick={prayerTimes.resetLocation}
             >
-              Use Jaffari Community Centre
+              Use {centres[local.centre]}
             </button>
           )}
           {prayerTimes.locationError && (
@@ -605,24 +624,38 @@ function CalendarMenu({
                 {calendar.account.email}
               </p>
             )}
-            <button
-              type="button"
-              className={itemClass}
-              disabled={
-                calendar.connected
-                  ? calendar.loading
-                  : !scriptReady || !calendar.ready || calendar.connecting
-              }
-              onClick={calendar.connected ? calendar.refresh : calendar.connect}
-            >
-              {calendar.connected
-                ? 'Refresh'
-                : calendar.connecting
-                ? 'Connecting…'
-                : calendar.account
-                ? 'Reconnect'
-                : 'Sign in with Google'}
-            </button>
+            {calendar.connected && (
+              <button
+                type="button"
+                className={itemClass}
+                onClick={local.importGuest}
+              >
+                Copy guest prayers and preferences to this account
+              </button>
+            )}
+            {calendar.connected && (
+              <button
+                type="button"
+                className={itemClass}
+                disabled={calendar.loading}
+                onClick={() => {
+                  calendar.refresh()
+                  local.refresh()
+                }}
+              >
+                Refresh
+              </button>
+            )}
+            {!calendar.account && (
+              <button
+                type="button"
+                className={itemClass}
+                disabled={!scriptReady || !calendar.ready || calendar.connecting}
+                onClick={calendar.connect}
+              >
+                {calendar.connecting ? 'Connecting…' : 'Sign in with Google'}
+              </button>
+            )}
             {calendar.account && (
               <button
                 type="button"
@@ -633,9 +666,9 @@ function CalendarMenu({
                 Disconnect
               </button>
             )}
-            {status && (
+            {accountError && (
               <p role="status" className="px-2 pt-1 text-xs text-slate-600">
-                {status}
+                {accountError}
               </p>
             )}
           </div>
@@ -681,25 +714,26 @@ function formatHijriRange(start: Dayjs, end: Dayjs) {
 }
 
 export default function Page() {
-  const [primaryCalendar, setPrimaryCalendar] =
-    useState<PrimaryCalendar>('gregorian')
+  const session = useGoogleSession()
+  const subject = session.account?.sub ?? guest
+  const local = useLocalState(subject, session.token?.value)
+  const { calendar: primaryCalendar, centre } = local
   const [view, setView] = useState<View>('Month')
   const [anchorDate, setAnchorDate] = useState(() =>
     supportedDate(dayjs()).format('YYYY-MM-DD'),
   )
   useEffect(() => {
-    try {
-      if (localStorage.getItem(primaryCalendarKey) === 'hijri')
-        setPrimaryCalendar('hijri')
-    } catch {}
-  }, [])
+    if (!session.ready) return
+    async function migrate() {
+      const value = localStorage.getItem(primaryCalendarKey)
+      if (value !== 'hijri' && value !== 'gregorian') return
+      if (!(await readState(subject, 'calendar')))
+        await writeState(subject, 'calendar', value)
+      localStorage.removeItem(primaryCalendarKey)
+    }
+    void migrate().catch(() => {})
+  }, [subject, session.ready])
 
-  function changePrimaryCalendar(value: PrimaryCalendar) {
-    setPrimaryCalendar(value)
-    try {
-      localStorage.setItem(primaryCalendarKey, value)
-    } catch {}
-  }
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (
@@ -731,7 +765,11 @@ export default function Page() {
     return () => window.removeEventListener('keydown', shortcut)
   }, [])
   const [todayJump, setTodayJump] = useState(0)
-  const [jaffariEvents, setJaffariEvents] = useState<CalendarEvent[]>([])
+  const [feed, setFeed] = useState<{
+    centre: string
+    events: CalendarEvent[]
+  }>()
+  const jaffariEvents = feed?.centre === centre ? feed.events : []
   useEffect(() => {
     const controller = new AbortController()
     let loading = false
@@ -739,12 +777,15 @@ export default function Page() {
       if (loading) return
       loading = true
       try {
-        const response = await fetch('/api/jaffari', {
+        const response = await fetch(`/api/jaffari?centre=${centre}`, {
           signal: controller.signal,
         })
         if (!response.ok) return
         const events: CalendarEvent[] = await response.json()
-        if (!controller.signal.aborted) setJaffariEvents(events)
+        if (!controller.signal.aborted) {
+          setFeed({ centre, events })
+          void feeds.put(events, centre).catch(() => {})
+        }
       } catch {
         // Keep the last successful response available if the feed is down.
       } finally {
@@ -752,13 +793,22 @@ export default function Page() {
       }
     }
 
+    void feeds
+      .get(centre)
+      .then((events) => {
+        if (events && !controller.signal.aborted)
+          setFeed((previous) =>
+            previous?.centre === centre ? previous : { centre, events },
+          )
+      })
+      .catch(() => {})
     void refreshJaffari()
     const stopWatching = watchCalendarRefresh(refreshJaffari)
     return () => {
       stopWatching()
       controller.abort()
     }
-  }, [])
+  }, [centre])
 
   const date = dayjs(anchorDate)
   const isHijri = primaryCalendar === 'hijri'
@@ -788,11 +838,12 @@ export default function Page() {
   const nextDate = month
     ? end.add(1, 'day')
     : date.add(1, week ? 'week' : 'day')
-  const prayerTimes = useNojumiPrayerTimes(startDate.year(), endDate.year())
+  const prayerTimes = useNojumiPrayerTimes(startDate.year(), endDate.year(), centre)
   // All-day events are interpreted in the Google calendar's time zone.
   const calendar = useGoogleCalendar(
     startDate.subtract(2, 'day').toISOString(),
     endDate.add(2, 'day').toISOString(),
+    session,
   )
   const schedule =
     view === 'Day' ? prayerTimes.scheduleFor(anchorDate) : undefined
@@ -818,142 +869,161 @@ export default function Page() {
     : gregorianLabel
 
   return (
-    <div className="col-span-3 flex h-dvh max-h-screen w-full flex-col overflow-hidden tabular-nums">
-      <header className="shrink-0 border-b border-slate-200">
-        <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2 sm:px-6">
-          <button
-            type="button"
-            aria-label="alwaqt, go to today"
-            className="cursor-pointer appearance-none border-0 bg-transparent p-0 font-semibold text-slate-900"
-            onClick={() => {
-              setAnchorDate(supportedDate(dayjs()).format('YYYY-MM-DD'))
-              setTodayJump((jump) => jump + 1)
-            }}
-          >
-            alwaqt
-          </button>
-          <div
-            role="group"
-            aria-label="Calendar view"
-            className="flex rounded-lg bg-slate-100 p-1 text-sm"
-          >
-            {views.map((option) => (
-              <button
-                key={option}
-                type="button"
-                title={`${option} (${option[0]})`}
-                aria-keyshortcuts={option[0]}
-                aria-pressed={option === view}
-                className={clsx(
-                  'rounded-md px-2 py-1 sm:px-4',
-                  option === view
-                    ? 'bg-white font-medium text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900',
-                )}
-                onClick={() => setView(option)}
-              >
-                {option}
-              </button>
-            ))}
+    <PrayerSession.Provider
+      value={session.ready ? { subject, save: local.save } : null}
+    >
+      <div className="col-span-3 flex h-dvh max-h-screen w-full flex-col overflow-hidden tabular-nums">
+        <header className="shrink-0 border-b border-slate-200">
+          <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2 sm:px-6">
+            <button
+              type="button"
+              aria-label="alwaqt, go to today"
+              className="cursor-pointer appearance-none border-0 bg-transparent p-0 font-semibold text-slate-900"
+              onClick={() => {
+                setAnchorDate(supportedDate(dayjs()).format('YYYY-MM-DD'))
+                setTodayJump((jump) => jump + 1)
+              }}
+            >
+              alwaqt
+            </button>
+            <div
+              role="group"
+              aria-label="Calendar view"
+              className="flex rounded-lg bg-slate-100 p-1 text-sm"
+            >
+              {views.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  title={`${option} (${option[0]})`}
+                  aria-keyshortcuts={option[0]}
+                  aria-pressed={option === view}
+                  className={clsx(
+                    'rounded-md px-2 py-1 sm:px-4',
+                    option === view
+                      ? 'bg-white font-medium text-slate-900 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900',
+                  )}
+                  onClick={() => setView(option)}
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center">
+              <CalendarMenu
+                calendar={calendar}
+                primaryCalendar={primaryCalendar}
+                local={local}
+                onCalendarChange={(value) => local.save('calendar', value)}
+                prayerTimes={prayerTimes}
+              />
+            </div>
           </div>
-          <CalendarMenu
-            calendar={calendar}
+
+          <div className="flex justify-center px-3 py-4 sm:px-6">
+            <div className="grid w-full max-w-sm grid-cols-[2rem_minmax(0,1fr)_2rem] items-start">
+              <button
+                type="button"
+                aria-label={`Previous ${view.toLowerCase()}`}
+                className="flex h-8 w-8 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                disabled={!start.isAfter(firstSupportedDate, 'day')}
+                onClick={() =>
+                  setAnchorDate(
+                    supportedDate(previousDate).format('YYYY-MM-DD'),
+                  )
+                }
+              >
+                <ChevronLeftIcon className="h-5 w-5" aria-hidden="true" />
+              </button>
+
+              <div className="px-1 text-center">
+                <h1 className="text-lg font-semibold leading-8 text-slate-900 sm:text-xl">
+                  {title}
+                </h1>
+                <p className="text-xs text-slate-600 sm:text-sm">
+                  {isHijri ? gregorianLabel : hijriRange}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                aria-label={`Next ${view.toLowerCase()}`}
+                className="flex h-8 w-8 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                disabled={!end.isBefore(lastSupportedDate, 'day')}
+                onClick={() =>
+                  setAnchorDate(supportedDate(nextDate).format('YYYY-MM-DD'))
+                }
+              >
+                <ChevronRightIcon className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </header>
+        {local.error && (
+          <p role="alert" className="text-center text-xs text-red-700">
+            {local.error}
+          </p>
+        )}
+        {view === 'Day' && (
+          <div className="border-b border-slate-200 px-3">
+            <PrayerTracker date={anchorDate} />
+          </div>
+        )}
+        {month ? (
+          <MonthView
+            startOfMonth={startOfMonth}
+            endOfMonth={endOfMonth}
             primaryCalendar={primaryCalendar}
-            onCalendarChange={changePrimaryCalendar}
+            todayJump={todayJump}
+            calendarEvents={calendar.snapshot?.events ?? []}
+            jaffariEvents={jaffariEvents}
             prayerTimes={prayerTimes}
           />
-        </div>
-
-        <div className="flex justify-center px-3 py-4 sm:px-6">
-          <div className="grid w-full max-w-sm grid-cols-[2rem_minmax(0,1fr)_2rem] items-start">
-            <button
-              type="button"
-              aria-label={`Previous ${view.toLowerCase()}`}
-              className="flex h-8 w-8 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 disabled:opacity-40"
-              disabled={!start.isAfter(firstSupportedDate, 'day')}
-              onClick={() =>
-                setAnchorDate(supportedDate(previousDate).format('YYYY-MM-DD'))
+        ) : (
+          <TimeGrid
+            key={`${view}-${todayJump}`}
+            columns={generateCalendarArray(start, end).map((day) => {
+              const civil = dayjs(day.englishDate).date()
+              return {
+                date: day.englishDate,
+                primary: isHijri ? day.hijriDay : civil,
+                secondary: isHijri ? civil : day.hijriDay,
+                events: [
+                  ...occasionEvents(day),
+                  ...eventsOnDay(jaffariEvents, day.englishDate),
+                  ...eventsOnDay(
+                    calendar.snapshot?.events ?? [],
+                    day.englishDate,
+                  ),
+                  ...(times
+                    ? prayerEvents(
+                        day.englishDate,
+                        times,
+                        prayerTimes.locationName,
+                      )
+                    : []),
+                ],
               }
-            >
-              <ChevronLeftIcon className="h-5 w-5" aria-hidden="true" />
-            </button>
-
-            <div className="px-1 text-center">
-              <h1 className="text-lg font-semibold leading-8 text-slate-900 sm:text-xl">
-                {title}
-              </h1>
-              <p className="text-xs text-slate-600 sm:text-sm">
-                {isHijri ? gregorianLabel : hijriRange}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              aria-label={`Next ${view.toLowerCase()}`}
-              className="flex h-8 w-8 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 disabled:opacity-40"
-              disabled={!end.isBefore(lastSupportedDate, 'day')}
-              onClick={() =>
-                setAnchorDate(supportedDate(nextDate).format('YYYY-MM-DD'))
-              }
-            >
-              <ChevronRightIcon className="h-5 w-5" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      </header>
-      {month ? (
-        <MonthView
-          startOfMonth={startOfMonth}
-          endOfMonth={endOfMonth}
-          primaryCalendar={primaryCalendar}
-          todayJump={todayJump}
-          calendarEvents={calendar.snapshot?.events ?? []}
-          jaffariEvents={jaffariEvents}
-          prayerTimes={prayerTimes}
-        />
-      ) : (
-        <TimeGrid
-          key={`${view}-${todayJump}`}
-          columns={generateCalendarArray(start, end).map((day) => {
-            const civil = dayjs(day.englishDate).date()
-            return {
-              date: day.englishDate,
-              primary: isHijri ? day.hijriDay : civil,
-              secondary: isHijri ? civil : day.hijriDay,
-              events: [
-                ...occasionEvents(day),
-                ...eventsOnDay(jaffariEvents, day.englishDate),
-                ...eventsOnDay(
-                  calendar.snapshot?.events ?? [],
-                  day.englishDate,
-                ),
-                ...(times
-                  ? prayerEvents(
-                      day.englishDate,
-                      times,
-                      prayerTimes.locationName,
-                    )
-                  : []),
-              ],
+            })}
+            onDay={
+              week
+                ? (date) => {
+                    setAnchorDate(date)
+                    setView('Day')
+                  }
+                : undefined
             }
-          })}
-          onDay={
-            week
-              ? (date) => {
-                  setAnchorDate(date)
-                  setView('Day')
-                }
-              : undefined
-          }
-          status={
-            week || times
-              ? undefined
-              : schedule === undefined
-              ? 'Loading prayer times…'
-              : 'Prayer times unavailable.'
-          }
-        />
-      )}
-    </div>
+            status={
+              week || times
+                ? undefined
+                : schedule === undefined
+                ? 'Loading prayer times…'
+                : 'Prayer times unavailable.'
+            }
+          />
+        )}
+      </div>
+    </PrayerSession.Provider>
   )
 }

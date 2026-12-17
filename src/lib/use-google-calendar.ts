@@ -15,7 +15,7 @@ import {
   type GoogleAccount,
 } from './google-calendar'
 
-export function useGoogleCalendar(start: string, end: string) {
+export function useGoogleSession() {
   const [account, setAccount] = useState<GoogleAccount | null>(null)
   const [token, setToken] = useState<{
     value: string
@@ -24,16 +24,6 @@ export function useGoogleCalendar(start: string, end: string) {
   const [ready, setReady] = useState(false)
   const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState('')
-  const [load, setLoad] = useState<{
-    key: string
-    snapshot?: CalendarSnapshot
-    error?: string
-    loading?: boolean
-  }>()
-  const [refresh, setRefresh] = useState(0)
-  const range = `${start}/${end}`
-  const key = account ? `${account.sub}/${range}` : ''
-
   useEffect(() => {
     let active = true
     readCalendarCache<GoogleAccount>('account')
@@ -57,64 +47,6 @@ export function useGoogleCalendar(start: string, end: string) {
     )
     return () => window.clearTimeout(timer)
   }, [token])
-
-  useEffect(() => {
-    if (!token) return
-    return watchCalendarRefresh(() => {
-      if (Date.now() >= token.expiresAt) {
-        setToken(null)
-      } else {
-        setRefresh((count) => count + 1)
-      }
-    })
-  }, [token])
-
-  useEffect(() => {
-    if (!account) return
-    const controller = new AbortController()
-    const { signal } = controller
-
-    async function loadEvents(account: GoogleAccount) {
-      setLoad((previous) => ({
-        key,
-        snapshot: previous?.key === key ? previous.snapshot : undefined,
-        loading: !!token,
-      }))
-      const cached = await readCalendarSnapshot(account, start, end).catch(
-        () => undefined,
-      )
-      if (signal.aborted) return
-      if (cached) setLoad({ key, snapshot: cached, loading: !!token })
-      if (!token) return
-
-      try {
-        const events = await fetchCalendarEvents(
-          token.value,
-          start,
-          end,
-          signal,
-        )
-        if (signal.aborted) return
-        const snapshot = { events, syncedAt: Date.now() }
-        setLoad({ key, snapshot })
-        await saveCalendarSnapshot(account, range, snapshot).catch(() => {})
-      } catch (error) {
-        if (signal.aborted) return
-        if (error instanceof GoogleRequestError && error.status === 401) {
-          setToken(null)
-        } else {
-          setLoad((previous) => ({
-            key,
-            snapshot: previous?.snapshot,
-            error: 'Could not refresh Google Calendar.',
-          }))
-        }
-      }
-    }
-
-    void loadEvents(account)
-    return () => controller.abort()
-  }, [account, end, key, range, refresh, start, token])
 
   function connect() {
     const oauth = googleOAuth()
@@ -168,7 +100,6 @@ export function useGoogleCalendar(start: string, end: string) {
     const previousToken = token
     setAccount(null)
     setToken(null)
-    setLoad(undefined)
     setError('')
     setReady(false)
     try {
@@ -183,13 +114,108 @@ export function useGoogleCalendar(start: string, end: string) {
     if (previousToken) googleOAuth()?.revoke(previousToken.value, () => {})
   }
 
+  return {
+    account,
+    token,
+    setToken,
+    connecting,
+    ready,
+    error,
+    connect,
+    disconnect,
+  }
+}
+
+export function useGoogleCalendar(
+  start: string,
+  end: string,
+  session: ReturnType<typeof useGoogleSession>,
+) {
+  const {
+    account,
+    token,
+    setToken,
+    error,
+    ready,
+    connecting,
+    connect,
+    disconnect,
+  } = session
+  const [load, setLoad] = useState<{
+    key: string
+    snapshot?: CalendarSnapshot
+    error?: string
+    loading?: boolean
+  }>()
+  const [refresh, setRefresh] = useState(0)
+  const range = `${start}/${end}`
+  const key = account ? `${account.sub}/${range}` : ''
+
+  useEffect(() => {
+    if (!token) return
+    return watchCalendarRefresh(() => {
+      if (Date.now() >= token.expiresAt) {
+        setToken(null)
+      } else {
+        setRefresh((count) => count + 1)
+      }
+    })
+  }, [token, setToken])
+
+  useEffect(() => {
+    if (!account) return
+    const controller = new AbortController()
+    const { signal } = controller
+
+    async function loadEvents(account: GoogleAccount) {
+      setLoad((previous) => ({
+        key,
+        snapshot: previous?.key === key ? previous.snapshot : undefined,
+        loading: !!token,
+      }))
+      const cached = await readCalendarSnapshot(account, start, end).catch(
+        () => undefined,
+      )
+      if (signal.aborted) return
+      if (cached) setLoad({ key, snapshot: cached, loading: !!token })
+      if (!token) return
+
+      try {
+        const events = await fetchCalendarEvents(
+          token.value,
+          start,
+          end,
+          signal,
+        )
+        if (signal.aborted) return
+        const snapshot = { events, syncedAt: Date.now() }
+        setLoad({ key, snapshot })
+        await saveCalendarSnapshot(account, range, snapshot).catch(() => {})
+      } catch (error) {
+        if (signal.aborted) return
+        if (error instanceof GoogleRequestError && error.status === 401) {
+          setToken(null)
+        } else {
+          setLoad((previous) => ({
+            key,
+            snapshot: previous?.snapshot,
+            error: 'Could not refresh Google Calendar.',
+          }))
+        }
+      }
+    }
+
+    void loadEvents(account)
+    return () => controller.abort()
+  }, [account, end, key, range, refresh, start, token, setToken])
+
   const current = key && load?.key === key ? load : undefined
   return {
     account,
     connected: !!token,
     connecting,
     ready,
-    status: error || current?.error,
+    error: error || current?.error,
     snapshot: current?.snapshot,
     loading: current?.loading,
     connect,

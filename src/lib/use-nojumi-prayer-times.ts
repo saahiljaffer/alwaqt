@@ -1,3 +1,5 @@
+import { prayerLocation, scheduleKey, type Centre } from './centres'
+import { schedules as cacheSchedules } from './local-state'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   fetchNojumiPrayerTimes,
@@ -5,9 +7,11 @@ import {
   type PrayerSchedule,
 } from './nojumi-prayer-times'
 
-const jaffari = { latitude: 43.8417, longitude: -79.46073 }
-
-export function useNojumiPrayerTimes(firstYear: number, lastYear: number) {
+export function useNojumiPrayerTimes(
+  firstYear: number,
+  lastYear: number,
+  centre: Centre,
+) {
   const [deviceLocation, setDeviceLocation] = useState<PrayerLocation | null>(
     null,
   )
@@ -18,7 +22,7 @@ export function useNojumiPrayerTimes(firstYear: number, lastYear: number) {
     Record<string, PrayerSchedule | null>
   >({})
   const requests = useRef(new Map<string, Promise<PrayerSchedule>>())
-  const location = deviceLocation ?? jaffari
+  const { location, locationName } = prayerLocation(centre, deviceLocation)
   const locationPrefix = `${location.latitude},${location.longitude}:`
 
   const requestDeviceLocation = useCallback(() => {
@@ -61,13 +65,30 @@ export function useNojumiPrayerTimes(firstYear: number, lastYear: number) {
       const key = `${locationPrefix}${year}`
       let request = cache.get(key)
       if (!request) {
-        request = fetchNojumiPrayerTimes(year, location).catch(
-          (error) => {
+        const publicKey = scheduleKey(centre, year)
+        // Persist only public schedules. Device coordinates stay in memory.
+        request = fetchNojumiPrayerTimes(year, location)
+          .then((schedule) => {
+            if (!deviceLocation)
+              void cacheSchedules.put(schedule, publicKey).catch(() => {})
+            return schedule
+          })
+          .catch((error) => {
             cache.delete(key)
             throw error
-          },
-        )
+          })
         cache.set(key, request)
+      }
+      if (!deviceLocation) {
+        void cacheSchedules
+          .get(scheduleKey(centre, year))
+          .then((cached) => {
+            if (active && cached)
+              setSchedules((previous) =>
+                previous[key] ? previous : { ...previous, [key]: cached },
+              )
+          })
+          .catch(() => {})
       }
       request.then(
         (schedule) => {
@@ -75,17 +96,21 @@ export function useNojumiPrayerTimes(firstYear: number, lastYear: number) {
             setSchedules((previous) => ({ ...previous, [key]: schedule }))
         },
         () => {
-          if (active) setSchedules((previous) => ({ ...previous, [key]: null }))
+          if (active)
+            setSchedules((previous) => ({
+              ...previous,
+              [key]: previous[key] ?? null,
+            }))
         },
       )
     }
     return () => {
       active = false
     }
-  }, [location, firstYear, lastYear, locationPrefix])
+  }, [centre, deviceLocation, location, firstYear, lastYear, locationPrefix])
 
   return {
-    locationName: deviceLocation ? 'My location' : 'Jaffari Community Centre',
+    locationName,
     usesDeviceLocation: !!deviceLocation,
     resetLocation: () => {
       setDeviceLocation(null)
