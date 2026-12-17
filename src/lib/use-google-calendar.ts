@@ -1,3 +1,4 @@
+import { connectIOS, disconnectIOS, isIOS, googleAvailable } from './ios-google'
 import { apiFetch, googleStream } from '@/lib/api'
 import { useEffect, useState } from 'react'
 import { watchCalendarRefresh } from './calendar-refresh'
@@ -51,6 +52,10 @@ export function useGoogleSession() {
       )
       if (signal.aborted) return
       if (cached) setAccount(cached)
+      if (isIOS) {
+        setReady(true)
+        return
+      }
       try {
         const restored = await restore(signal)
         if (signal.aborted) return
@@ -84,7 +89,7 @@ export function useGoogleSession() {
         if (!controller.signal.aborted)
           setToken(
             restored?.account?.sub === account?.sub
-              ? restored?.token ?? null
+              ? (restored?.token ?? null)
               : null,
           )
       },
@@ -97,8 +102,31 @@ export function useGoogleSession() {
   }, [account, token, managed])
 
   function connect() {
+    if (!googleAvailable || connecting || !ready) return
+    if (isIOS) {
+      setConnecting(true)
+      setError('')
+      void connectIOS(!!account)
+        .then(async (session) => {
+          await rememberCalendarAccount(session.account).catch(() => {})
+          setAccount(session.account)
+          setToken(session.token)
+        })
+        .catch((error) => {
+          if (
+            !['SIGN_IN_CANCELED', 'AUTHORIZATION_CANCELED'].includes(
+              error?.code,
+            )
+          )
+            setError(
+              'Could not connect Google Calendar. Check calendar permissions.',
+            )
+        })
+        .finally(() => setConnecting(false))
+      return
+    }
     const oauth = googleOAuth()
-    if (!oauth || !googleClientId || connecting || !ready) return
+    if (!oauth || !googleClientId) return
     setConnecting(true)
     setError('')
     try {
@@ -179,7 +207,17 @@ export function useGoogleSession() {
   }
 
   async function disconnect() {
-    if (managed) {
+    if (isIOS) {
+      setConnecting(true)
+      try {
+        await disconnectIOS()
+      } catch {
+        setError('Could not sign out of Google. Please retry.')
+        return
+      } finally {
+        setConnecting(false)
+      }
+    } else if (managed) {
       setConnecting(true)
       try {
         const response = await apiFetch('/api/google/session', {
@@ -210,7 +248,8 @@ export function useGoogleSession() {
     } finally {
       setReady(true)
     }
-    if (previousToken) googleOAuth()?.revoke(previousToken.value, () => {})
+    if (!isIOS && previousToken)
+      googleOAuth()?.revoke(previousToken.value, () => {})
   }
 
   return {

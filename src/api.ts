@@ -16,10 +16,16 @@ const api = new Hono()
 api.use(
   '/api/*',
   cors({
-    origin: (origin) =>
-      origin === (process.env.APP_ORIGIN || 'http://localhost:3001')
+    origin: (origin, c) => {
+      // Only the public feed and bearer-authenticated sync accept the app origin.
+      if (origin === 'capacitor://localhost')
+        return ['/api/jaffari', '/api/sync'].includes(c.req.path)
+          ? origin
+          : null
+      return origin === (process.env.APP_ORIGIN || 'http://localhost:3001')
         ? origin
-        : null,
+        : null
+    },
     credentials: true,
     allowMethods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'X-Requested-With', 'Authorization'],

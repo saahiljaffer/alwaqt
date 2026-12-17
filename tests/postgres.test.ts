@@ -14,6 +14,8 @@ test(
     process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID = 'test'
     const subject = crypto.randomUUID()
     const other = crypto.randomUUID()
+    process.env.VITE_IOS_GOOGLE_CLIENT_ID = 'test-ios'
+    let audience = 'test'
     const sql = postgres(url)
     t.after(async () => {
       await sql`delete from user_state where subject in (${subject},${other})`
@@ -26,7 +28,7 @@ test(
         assert.equal(url, 'https://oauth2.googleapis.com/tokeninfo')
         return Response.json({
           sub: new Headers(opts.headers).get('authorization')?.slice(7),
-          aud: 'test',
+          aud: audience,
           expires_in: 100,
         })
       },
@@ -47,6 +49,12 @@ test(
       version: Date.now() + '-' + crypto.randomUUID(),
     }
     assert.equal((await send(initial, other)).status, 401)
+    audience = 'other-client'
+    assert.equal((await send(initial)).status, 401)
+    audience = 'test-ios'
+    assert.equal((await send(initial)).status, 200)
+    assert.equal((await send(initial, other)).status, 401)
+    audience = 'test'
     const write = await send({ ...initial, changes: [change] })
     assert.equal(write.status, 200)
     const saved = await write.json()

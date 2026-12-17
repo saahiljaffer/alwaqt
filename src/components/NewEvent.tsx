@@ -1,3 +1,4 @@
+import { isIOS } from '@/lib/ios-google'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react'
 import { PlusIcon, XMarkIcon } from '@heroicons/react/20/solid'
@@ -282,7 +283,7 @@ export function NewEvent({ date, session, onSaved }: Props) {
                       disabled={!session.ready || session.connecting}
                       className={primary}
                       onClick={() => {
-                        if (!googleOAuth()) {
+                        if (!isIOS && !googleOAuth()) {
                           setError(
                             'Google sign-in is unavailable. Try again later.',
                           )

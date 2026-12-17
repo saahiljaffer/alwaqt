@@ -66,6 +66,30 @@ test('only the configured web origin can read credentialed API responses', async
   assert.equal(allowed.headers.get('access-control-allow-credentials'), 'true')
 })
 
+test('native sync accepts preflight without exposing browser sessions', async (t) => {
+  const request = await listen(t)
+  const origin = 'capacitor://localhost'
+  const options = {
+    method: 'OPTIONS',
+    headers: {
+      origin,
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'authorization,content-type',
+    },
+  }
+  for (const path of ['/api/sync', '/api/jaffari']) {
+    const response = await request(path, options)
+    assert.equal(response.headers.get('access-control-allow-origin'), origin)
+  }
+  const session = await request('/api/google/session', { headers: { origin } })
+  assert.equal(session.headers.get('access-control-allow-origin'), null)
+  assert.equal(
+    (await request('/api/sync', { method: 'POST', headers: { origin } }))
+      .status,
+    401,
+  )
+})
+
 test('calendar, date APIs and unauthenticated routes', async (t) => {
   const request = await listen(t)
   assert.equal((await request('/?date=2026-12-24&view=Week')).status, 404)

@@ -1,5 +1,6 @@
 'use client'
 
+import { isIOS, googleAvailable } from '@/lib/ios-google'
 import { apiFetch } from '@/lib/api'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/20/solid'
@@ -9,11 +10,7 @@ import { TimeGrid, prayerEvents } from '@/components/TimeGrid'
 import { displayTime } from '@/lib/nojumi-prayer-times'
 import { NewEvent } from '@/components/NewEvent'
 import { EventDetails } from '@/components/EventDetails'
-import {
-  eventsOnDay,
-  googleClientId,
-  type CalendarEvent,
-} from '@/lib/google-calendar'
+import { eventsOnDay, type CalendarEvent } from '@/lib/google-calendar'
 import { PrayerTracker, PrayerSession } from '@/components/PrayerTracker'
 import { centres } from '@/lib/centres'
 import { feeds, readState, writeState } from '@/lib/local-state'
@@ -34,11 +31,9 @@ import {
   type CalendarPosition,
   type View,
 } from '@/lib/calendar-position'
-import {
-  occasions,
-  resolveOccasionDate,
-  type Occasion,
-} from '@/lib/occasions.mjs'
+import { usePrayerWidget } from '@/lib/use-prayer-widget'
+import { occasionsOn } from '@/lib/widget-schedule'
+import { type Occasion } from '@/lib/occasions.mjs'
 import {
   Popover,
   PopoverButton,
@@ -73,20 +68,9 @@ function generateCalendarArray(
     date = date.add(1, 'day')
   ) {
     const hijriDay = date.iDay()
-    const occasionDate = Number.isFinite(hijriDay) ? date.format('iM/iD') : null
-    const events = occasionDate
-      ? occasions.filter(
-          (occasion) =>
-            occasion.date === occasionDate ||
-            (occasion.fallbackDate === occasionDate &&
-              resolveOccasionDate(dayjs, date.iYear(), occasion).isSame(
-                date,
-                'day',
-              )),
-        )
-      : []
+    const events = occasionsOn(date)
     days.push({
-      hijriDay: occasionDate ? hijriDay : null,
+      hijriDay: Number.isFinite(hijriDay) ? hijriDay : null,
       englishDate: date.format('YYYY-MM-DD'),
       isCurrentMonth:
         date.isSameOrAfter(monthStart, 'day') &&
@@ -522,10 +506,10 @@ function CalendarMenu({
   onCalendarChange: (value: PrimaryCalendar) => void
   prayerTimes: ReturnType<typeof useNojumiPrayerTimes>
 }) {
-  const [scriptReady, setScriptReady] = useState(false)
+  const [scriptReady, setScriptReady] = useState(isIOS)
   const [scriptFailed, setScriptFailed] = useState(false)
   useEffect(() => {
-    if (!googleClientId) return
+    if (isIOS || !googleAvailable) return
     const script = document.createElement('script')
     script.src = 'https://accounts.google.com/gsi/client'
     script.async = true
@@ -617,7 +601,7 @@ function CalendarMenu({
             </p>
           )}
         </div>
-        {googleClientId && (
+        {googleAvailable && (
           <div className="mt-3 border-t border-slate-200 pt-2">
             {calendar.account?.email && (
               <p className="break-all px-2 pb-1 text-xs text-slate-600">
@@ -646,14 +630,18 @@ function CalendarMenu({
                 Refresh
               </button>
             )}
-            {!calendar.account && (
+            {(!calendar.account || (isIOS && !calendar.connected)) && (
               <button
                 type="button"
                 className={itemClass}
                 disabled={!scriptReady || !calendar.ready || calendar.connecting}
                 onClick={calendar.connect}
               >
-                {calendar.connecting ? 'Connecting…' : 'Sign in with Google'}
+                {calendar.connecting
+                  ? 'Connecting…'
+                  : calendar.account
+                    ? 'Reconnect Google Calendar'
+                    : 'Sign in with Google'}
               </button>
             )}
             {calendar.account && (
@@ -819,7 +807,10 @@ export function Calendar({
   const nextDate = month
     ? end.add(1, 'day')
     : date.add(1, week ? 'week' : 'day')
-  const prayerTimes = useNojumiPrayerTimes(startDate.year(), endDate.year(), centre)
+  const today = dayjs().format('YYYY-MM-DD')
+  const prayerTimes = useNojumiPrayerTimes(startDate.year(), endDate.year(), centre, isIOS ? today : undefined)
+  usePrayerWidget(today, prayerTimes.usesDeviceLocation ? 'My location' : centre.toUpperCase(),
+    prayerTimes.scheduleFor(today), prayerTimes.scheduleFor(dayjs(today).add(91, 'day').format('YYYY-MM-DD')))
   // All-day events are interpreted in the Google calendar's time zone.
   const calendar = useGoogleCalendar(
     startDate.subtract(2, 'day').toISOString(),
@@ -892,7 +883,7 @@ export function Calendar({
               ))}
             </div>
             <div className="flex items-center">
-              {googleClientId && (
+              {googleAvailable && (
                 <NewEvent
                   date={anchorDate}
                   session={session}

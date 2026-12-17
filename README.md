@@ -13,6 +13,30 @@ npm run dev
 
 Open [localhost:3001](http://localhost:3001/). The same command starts Hono on port 3002. Restart it after editing server code. For Google sign-in and database setup see [local development and sync](LOCAL_FIRST.md). The existing `NEXT_PUBLIC_GOOGLE_CLIENT_ID` name is retained for compatibility. Set it before building and at runtime. No other Google settings should enter the client bundle.
 
+## Test on iOS
+
+Install full Xcode with an iOS Simulator runtime. Use Node 24 or newer. From the repository root, run the following and select your simulator if prompted.
+
+```sh
+npm run ios:run
+```
+
+This rebuilds the web assets, syncs Capacitor, builds the native app and launches it. To choose a specific simulator, use `npm run ios:run -- --target-name "iPhone 15 Pro"`.
+
+For the Xcode workflow, run `npm run ios:sync` and `npm run ios:open`. The open command only opens the project. Choose the App scheme and an iPhone simulator, then press Command-R. For a physical device, select your Personal Team under Signing & Capabilities and enable Developer Mode when prompted. Re-run `npm run ios:sync` after frontend or configuration changes and rebuild in Xcode. The native target bundles `dist/ios` and can launch in guest mode without a development server.
+
+For Google access, create an iOS OAuth client for `com.saahiljaffer.alwaqt` in the same Google Cloud project as the existing web client. Set `VITE_IOS_GOOGLE_CLIENT_ID` and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` in `.env.local`. The sync script derives the URL scheme from the iOS ID. Keep client secrets on the server. For community events and prayer sync, also supply `VITE_API_ORIGIN` with the reachable HTTPS API origin and set the same public client IDs on Hono.
+
+Native sign-in uses the Google iOS SDK. Calendar access runs in the foreground. Tap Reconnect Google Calendar after restarting or when the in-memory access token expires. The browser's background Google session is separate. Signing out on iOS clears the local connection and leaves existing web sessions intact.
+
+### Alwaqt widget
+
+Launch the app once so it can save the schedule. On the simulator, press Command-Shift-H to return Home, hold an empty spot, choose Edit → Add Widget and search for Alwaqt. Choose small for the next prayer or medium for the three prayer times and an occasion. The rectangular Lock Screen widget shows the next prayer and Hijri date.
+
+Both targets use the App Group `group.com.saahiljaffer.alwaqt`. For a physical device, sign both with the same team and provision that App Group for both identifiers. A Personal Team may be unable to provision it. Simulator testing does not require device provisioning.
+
+The app publishes up to 92 days of local prayer times, public occasions, Hijri dates and a location label. Coordinates, prayer history and Google data stay out of the shared file. Reopen Alwaqt to replenish the schedule or after changing locations. WidgetKit schedules updates at midnight and prayer boundaries and controls the actual refresh timing.
+
 ## Public calendar
 
 Subscribe to `https://<your-host>/events.ics` in [Google Calendar](https://support.google.com/calendar/answer/37100?hl=en) under **Other calendars → From URL**. The feed contains public occasions only and works without a Google session. The existing `/events` and `/api/ical` URLs redirect to the same file.

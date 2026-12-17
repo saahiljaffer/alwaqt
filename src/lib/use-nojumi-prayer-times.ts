@@ -1,3 +1,4 @@
+import dayjs from 'dayjs'
 import { prayerLocation, scheduleKey, type Centre } from './centres'
 import { schedules as cacheSchedules } from './local-state'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -11,6 +12,7 @@ export function useNojumiPrayerTimes(
   firstYear: number,
   lastYear: number,
   centre: Centre,
+  widgetDate?: string,
 ) {
   const [deviceLocation, setDeviceLocation] = useState<PrayerLocation | null>(
     null,
@@ -61,7 +63,12 @@ export function useNojumiPrayerTimes(
   useEffect(() => {
     let active = true
     const cache = requests.current
-    for (let year = firstYear; year <= lastYear; year++) {
+    const years = new Set([firstYear, lastYear])
+    if (widgetDate) {
+      years.add(dayjs(widgetDate).year())
+      years.add(dayjs(widgetDate).add(91, 'day').year())
+    }
+    for (const year of years) {
       const key = `${locationPrefix}${year}`
       let request = cache.get(key)
       if (!request) {
@@ -107,7 +114,15 @@ export function useNojumiPrayerTimes(
     return () => {
       active = false
     }
-  }, [centre, deviceLocation, location, firstYear, lastYear, locationPrefix])
+  }, [
+    centre,
+    deviceLocation,
+    location,
+    firstYear,
+    lastYear,
+    locationPrefix,
+    widgetDate,
+  ])
 
   return {
     locationName,

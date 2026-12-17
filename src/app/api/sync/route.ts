@@ -35,9 +35,14 @@ export async function POST(request: Request) {
     })
     if (!response.ok) return reply(null, response.status >= 500 ? 503 : 401)
     const info = await response.json()
+    const ios = process.env.VITE_IOS_GOOGLE_CLIENT_ID
+    const webToken = info.aud === client && (!info.azp || info.azp === client)
+    const iosToken =
+      !!ios &&
+      ((info.aud === ios && (!info.azp || info.azp === ios)) ||
+        (info.aud === client && info.azp === ios))
     if (
-      info.aud !== client ||
-      (info.azp && info.azp !== client) ||
+      !(webToken || iosToken) ||
       !(Number(info.expires_in) > 0) ||
       !info.sub ||
       info.sub !== body.subject

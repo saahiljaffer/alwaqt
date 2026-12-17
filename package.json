@@ -16,10 +16,16 @@
     "calendar:generate": "node src/app/event.mjs",
     "build:web": "vite build",
     "build:api": "vite build --ssr src/api.ts",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "ios:sync": "node ios-config.mjs && vite build --mode ios --outDir dist/ios && cap sync ios",
+    "ios:open": "cap open ios",
+    "ios:run": "npm run ios:sync && cap run ios --no-sync"
   },
   "browserslist": "defaults, not ie <= 11",
   "dependencies": {
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0",
+    "@capawesome/capacitor-google-sign-in": "^9.0.0",
     "@headlessui/react": "^2.2.10",
     "@heroicons/react": "^2.2.0",
     "@hono/node-server": "^2.1.13",
@@ -36,6 +42,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
@@ -63,7 +70,7 @@
     }
   },
   "engines": {
-    "node": "^22.15.0 || >=24"
+    "node": ">=24"
   },
   "type": "module"
 }
