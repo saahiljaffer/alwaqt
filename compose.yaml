@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:17.11
+    environment:
+      POSTGRES_USER: alwaqt
+      POSTGRES_DB: alwaqt
+      POSTGRES_PASSWORD: ${ALWAQT_DB_PASSWORD:?Set ALWAQT_DB_PASSWORD in .env.local}
+    ports:
+      - "127.0.0.1:55438:5432"
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U alwaqt"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+volumes:
+  data:
