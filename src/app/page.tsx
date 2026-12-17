@@ -7,6 +7,7 @@ import clsx from 'clsx'
 import Script from 'next/script'
 import { TimeGrid, prayerEvents } from '@/components/TimeGrid'
 import { displayTime } from '@/lib/nojumi-prayer-times'
+import { NewEvent } from '@/components/NewEvent'
 import { EventDetails } from '@/components/EventDetails'
 import {
   eventsOnDay,
@@ -911,6 +912,18 @@ export default function Page() {
               ))}
             </div>
             <div className="flex items-center">
+              {googleClientId && (
+                <NewEvent
+                  date={anchorDate}
+                  session={session}
+                  onSaved={(date) => {
+                    setAnchorDate(
+                      supportedDate(dayjs(date)).format('YYYY-MM-DD'),
+                    )
+                    calendar.refresh()
+                  }}
+                />
+              )}
               <CalendarMenu
                 calendar={calendar}
                 primaryCalendar={primaryCalendar}

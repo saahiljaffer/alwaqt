@@ -159,7 +159,7 @@ export function useGoogleCalendar(
       } else {
         setRefresh((count) => count + 1)
       }
-    })
+    }, { refreshOnReturn: true })
   }, [token, setToken])
 
   useEffect(() => {
@@ -177,7 +177,13 @@ export function useGoogleCalendar(
         () => undefined,
       )
       if (signal.aborted) return
-      if (cached) setLoad({ key, snapshot: cached, loading: !!token })
+      if (cached) {
+        setLoad((previous) =>
+          previous?.key === key && previous.snapshot
+            ? previous
+            : { key, snapshot: cached, loading: !!token },
+        )
+      }
       if (!token) return
 
       try {

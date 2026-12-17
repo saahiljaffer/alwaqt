@@ -1,6 +1,6 @@
 export const calendarScopes = [
   'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
-  'https://www.googleapis.com/auth/calendar.events.readonly',
+  'https://www.googleapis.com/auth/calendar.events',
 ]
 export const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID
 
@@ -70,7 +70,8 @@ export async function fetchGoogleAccount(token: string) {
 }
 
 type EventDate = { date?: string; dateTime?: string }
-type ReadableCalendar = {
+export type ReadableCalendar = {
+  primary?: boolean
   id: string
   summary: string
   summaryOverride?: string
@@ -79,7 +80,8 @@ type CalendarListPage = {
   nextPageToken?: string
   items?: ReadableCalendar[]
 }
-type EventPage = {
+export type EventPage = {
+  nextSyncToken?: string
   nextPageToken?: string
   items?: {
     id: string
@@ -88,19 +90,18 @@ type EventPage = {
     end?: EventDate
     description?: string
     location?: string
-    htmlLink?: string
+    status?: string
   }[]
 }
 
-export async function fetchCalendarEvents(
+export async function listCalendars(
   token: string,
-  start: string,
-  end: string,
   signal: AbortSignal,
+  minAccessRole: 'reader' | 'writer',
 ) {
   const query = new URLSearchParams({
-    minAccessRole: 'reader',
-    fields: 'nextPageToken,items(id,summary,summaryOverride)',
+    minAccessRole,
+    fields: 'nextPageToken,items(id,summary,summaryOverride,primary)',
   })
   const calendars: ReadableCalendar[] = []
   do {
@@ -114,6 +115,16 @@ export async function fetchCalendarEvents(
     query.set('pageToken', page.nextPageToken)
   } while (true)
 
+  return calendars
+}
+
+export async function fetchCalendarEvents(
+  token: string,
+  start: string,
+  end: string,
+  signal: AbortSignal,
+) {
+  const calendars = await listCalendars(token, signal, 'reader')
   const events = await Promise.all(
     calendars.map((calendar) =>
       fetchEventsForCalendar(calendar, token, start, end, signal),
@@ -137,7 +148,7 @@ async function fetchEventsForCalendar(
     singleEvents: 'true',
     orderBy: 'startTime',
     fields:
-      'nextPageToken,items(id,summary,start,end,description,location,htmlLink)',
+      'nextPageToken,items(id,summary,start,end,description,location,status)',
   })
   const events: CalendarEvent[] = []
   do {
@@ -149,26 +160,32 @@ async function fetchEventsForCalendar(
       signal,
     )
     for (const item of page.items ?? []) {
-      const start = item.start?.date ?? item.start?.dateTime
-      const end = item.end?.date ?? item.end?.dateTime
-      if (start && end) {
-        events.push({
-          id: JSON.stringify([calendar.id, item.id]),
-          title: item.summary || 'Busy',
-          start,
-          end,
-          allDay: !!item.start?.date,
-          calendarName: calendar.summaryOverride || calendar.summary,
-          description: item.description,
-          location: item.location,
-          url: item.htmlLink,
-        })
-      }
+      const event = toCalendarEvent(calendar, item)
+      if (event) events.push(event)
     }
     if (!page.nextPageToken) break
     query.set('pageToken', page.nextPageToken)
   } while (true)
   return events
+}
+
+export function toCalendarEvent(
+  calendar: ReadableCalendar,
+  item: NonNullable<EventPage['items']>[number],
+): CalendarEvent | undefined {
+  const start = item.start?.date ?? item.start?.dateTime
+  const end = item.end?.date ?? item.end?.dateTime
+  if (!start || !end || item.status === 'cancelled') return
+  return {
+    id: JSON.stringify([calendar.id, item.id]),
+    title: item.summary || 'Busy',
+    start,
+    end,
+    allDay: !!item.start?.date,
+    calendarName: calendar.summaryOverride || calendar.summary,
+    description: item.description,
+    location: item.location,
+  }
 }
 
 export function eventsOnDay(events: CalendarEvent[], date: string) {
@@ -218,7 +235,11 @@ export function readCalendarCache<T>(key: IDBValidKey) {
   })
 }
 
-function eventOverlapsRange(event: CalendarEvent, start: string, end: string) {
+export function eventOverlapsRange(
+  event: CalendarEvent,
+  start: string,
+  end: string,
+) {
   if (event.allDay) {
     return event.start <= end.slice(0, 10) && event.end > start.slice(0, 10)
   }
