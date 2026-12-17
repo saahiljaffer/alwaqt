@@ -25,6 +25,15 @@ type TokenResponse = {
 }
 
 export type GoogleOAuth = {
+  initCodeClient(config: {
+    client_id: string
+    scope: string
+    ux_mode: 'popup'
+    select_account: boolean
+    include_granted_scopes: boolean
+    callback: (response: { code?: string }) => void
+    error_callback: (error: { type: string }) => void
+  }): { requestCode(): void }
   initTokenClient(config: {
     client_id: string
     scope: string

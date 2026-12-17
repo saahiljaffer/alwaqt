@@ -47,10 +47,12 @@ To learn more about the technologies used in this site template, see the followi
 
 ## Google Calendar
 
-To enable the browser-only Google Calendar connection:
+For the base calendar connection, follow these steps.
 
 1. Enable the Google Calendar API in a Google Cloud project. Configure the OAuth consent screen and add your test accounts while the app is in testing.
-2. Create a **Web application** OAuth client. Add `http://localhost:3000` and your production origin under **Authorized JavaScript origins**.
+2. Create a **Web application** OAuth client. Add `http://localhost:3001` and your production origin under **Authorized JavaScript origins**.
 3. Set `NEXT_PUBLIC_GOOGLE_CLIENT_ID` to that client's ID in `.env.local` for development and in the build environment for production. Restart the dev server or rebuild after changing it.
 
-Alwaqt uses `calendar.calendarlist.readonly` and `calendar.events.readonly` to read events from the calendars the user can read, including shared calendars. Add both scopes to the OAuth consent configuration. Google access tokens stay in browser memory. The browser stores event details in IndexedDB for repeat visits. **Disconnect** clears saved events on that device. Reconnect to grant the new permissions or fetch fresh events after a reload or token expiry.
+Alwaqt requests `calendar.calendarlist.readonly` and `calendar.events` on first login to list calendars and read and create events. Include both scopes on the OAuth consent screen. With only the client ID configured, browser access expires and reconnecting is required. This mode can refresh on window focus and has no polling timer.
+
+For background updates, configure the [Google push service](LOCAL_FIRST.md#google-calendar-push). It uses a public HTTPS webhook, encrypted Google refresh tokens, Postgres and Server-Sent Events.
