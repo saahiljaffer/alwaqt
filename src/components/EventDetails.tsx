@@ -26,6 +26,7 @@ function eventSchedule(event: CalendarEvent) {
   }
 
   const startTime = start.format('h:mm A')
+  if (start.isSame(end)) return `${startDate} • ${startTime}`
   const endTime = end.format('h:mm A')
   return start.isSame(end, 'day')
     ? `${startDate} • ${startTime} – ${endTime}`
@@ -73,8 +74,8 @@ export function EventDetails({
         focus
         role="dialog"
         aria-labelledby={heading}
-        anchor={{ to: 'right start', gap: 6, padding: 8 }}
-        className="z-40 max-h-[min(24rem,calc(100dvh-1rem))] w-80 max-w-[calc(100dvw-1rem)] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-4 text-slate-900 shadow-xl"
+        anchor={{ to: 'bottom start', gap: 0, padding: 8 }}
+        className="z-40 flex w-96 max-w-[calc(100dvw-1rem)] flex-col overflow-hidden! rounded-xl border border-slate-200 bg-white text-slate-900 shadow-xl"
       >
         {({ close }) => (
           <EventContent event={event} heading={heading} onClose={close} />
@@ -94,9 +95,12 @@ function EventContent({
   onClose: () => void
 }) {
   const description = descriptionText(event.description)
-  const url = httpsLink(event.url)
+  const url = event.id.startsWith('jaffari:') ? httpsLink(event.url) : undefined
   return (
-    <>
+    <div
+      tabIndex={0}
+      className="min-h-0 rounded-[inherit] overflow-y-auto overscroll-contain p-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400"
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           {event.calendarName && (
@@ -148,6 +152,6 @@ function EventContent({
           <ArrowTopRightOnSquareIcon aria-hidden="true" className="size-4" />
         </a>
       )}
-    </>
+    </div>
   )
 }

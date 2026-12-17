@@ -2,9 +2,11 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/20/solid'
-import { UserCircleIcon, XMarkIcon } from '@heroicons/react/24/outline'
+import { Bars3Icon, XMarkIcon } from '@heroicons/react/24/outline'
 import clsx from 'clsx'
 import Script from 'next/script'
+import { TimeGrid, prayerEvents } from '@/components/TimeGrid'
+import { displayTime } from '@/lib/nojumi-prayer-times'
 import { EventDetails } from '@/components/EventDetails'
 import {
   eventsOnDay,
@@ -21,7 +23,11 @@ import isSameOrBefore from 'dayjs/plugin/isSameOrBefore'
 import localizedFormat from 'dayjs/plugin/localizedFormat'
 import customParseFormat from 'dayjs/plugin/customParseFormat'
 import hijri, { hijriMonthBounds } from '@/lib/hijri'
-import { occasions, resolveOccasionDate, type Occasion } from '@/lib/occasions.mjs'
+import {
+  occasions,
+  resolveOccasionDate,
+  type Occasion,
+} from '@/lib/occasions.mjs'
 import {
   Popover,
   PopoverButton,
@@ -36,6 +42,8 @@ dayjs.extend(isSameOrAfter)
 dayjs.extend(advancedFormat)
 dayjs.extend(hijri)
 
+const views = ['Month', 'Week', 'Day'] as const
+type View = (typeof views)[number]
 type PrimaryCalendar = 'hijri' | 'gregorian'
 
 const primaryCalendarKey = 'alwaqt-primary-calendar'
@@ -48,14 +56,18 @@ type Day = {
   events: Occasion[]
 }
 
-function generateCalendarArray(startOfMonth: Dayjs, endOfMonth: Dayjs) {
+function generateCalendarArray(
+  start: Dayjs,
+  end: Dayjs,
+  monthStart = start,
+  monthEnd = end,
+) {
   const today = dayjs()
   const days: Day[] = []
-  const endOfWeek = endOfMonth.endOf('week')
 
   for (
-    let date = startOfMonth.startOf('week');
-    date.isSameOrBefore(endOfWeek);
+    let date = start;
+    date.isSameOrBefore(end, 'day');
     date = date.add(1, 'day')
   ) {
     const hijriDay = date.iDay()
@@ -65,15 +77,18 @@ function generateCalendarArray(startOfMonth: Dayjs, endOfMonth: Dayjs) {
           (occasion) =>
             occasion.date === occasionDate ||
             (occasion.fallbackDate === occasionDate &&
-              resolveOccasionDate(dayjs, date.iYear(), occasion).isSame(date, 'day')),
+              resolveOccasionDate(dayjs, date.iYear(), occasion).isSame(
+                date,
+                'day',
+              )),
         )
       : []
     days.push({
       hijriDay: occasionDate ? hijriDay : null,
       englishDate: date.format('YYYY-MM-DD'),
       isCurrentMonth:
-        date.isSameOrAfter(startOfMonth, 'day') &&
-        date.isSameOrBefore(endOfMonth, 'day'),
+        date.isSameOrAfter(monthStart, 'day') &&
+        date.isSameOrBefore(monthEnd, 'day'),
       isToday: date.isSame(today, 'day'),
       events,
     })
@@ -90,7 +105,9 @@ function occasionEvents(day: Day): CalendarEvent[] {
     start: day.englishDate,
     end,
     allDay: true,
-    calendarName: 'Hijri occasion',
+    calendarName: `Hijri occasion · ${dayjs(day.englishDate).format(
+      'iD iMMMM iYYYY',
+    )} AH`,
   }))
 }
 
@@ -105,26 +122,11 @@ function PrayerTimes({
   const times = schedule?.[date]
   if (!times) {
     return (
-      <div className="text-xs text-slate-600">
-        <p role="status">
-          {prayerTimes.locating
-            ? 'Getting location…'
-            : !prayerTimes.usesDeviceLocation
-              ? prayerTimes.locationError || 'Allow location access to see prayer times.'
-              : schedule === undefined
-                ? 'Loading prayer times…'
-                : 'Prayer times unavailable.'}
-        </p>
-        {!prayerTimes.usesDeviceLocation && !prayerTimes.locating && (
-          <button
-            type="button"
-            className="mt-1 cursor-pointer rounded-sm px-1 py-1 font-medium text-slate-800 underline"
-            onClick={prayerTimes.requestDeviceLocation}
-          >
-            Use my location
-          </button>
-        )}
-      </div>
+      <p role="status" className="text-xs text-slate-600">
+        {schedule === undefined
+          ? 'Loading prayer times…'
+          : 'Prayer times unavailable.'}
+      </p>
     )
   }
 
@@ -132,27 +134,27 @@ function PrayerTimes({
     <ul className="grid grid-cols-3 gap-1 whitespace-nowrap text-xs @min-[17rem]:grid-cols-5 @min-[21rem]:grid-cols-6">
       <li className="hidden text-center @min-[21rem]:block">
         <p className="font-medium">Imsak</p>
-        <p>{times.imsak ?? '–'}</p>
+        <p>{displayTime(times.imsak) ?? '–'}</p>
       </li>
       <li className="text-center">
         <p className="font-medium">Fajr</p>
-        <p>{times.fajr ?? '–'}</p>
+        <p>{displayTime(times.fajr) ?? '–'}</p>
       </li>
       <li className="hidden text-center @min-[17rem]:block">
         <p className="font-medium">Sunrise</p>
-        <p>{times.sunrise ?? '–'}</p>
+        <p>{displayTime(times.sunrise) ?? '–'}</p>
       </li>
       <li className="text-center">
         <p className="font-medium">Dhuhr</p>
-        <p>{times.dhuhr ?? '–'}</p>
+        <p>{displayTime(times.dhuhr) ?? '–'}</p>
       </li>
       <li className="hidden text-center @min-[17rem]:block">
         <p className="font-medium">Sunset</p>
-        <p>{times.sunset ?? '–'}</p>
+        <p>{displayTime(times.sunset) ?? '–'}</p>
       </li>
       <li className="text-center">
         <p className="font-medium">Maghrib</p>
-        <p>{times.maghrib ?? '–'}</p>
+        <p>{displayTime(times.maghrib) ?? '–'}</p>
       </li>
     </ul>
   )
@@ -177,7 +179,14 @@ function MonthView({
 }) {
   const [days, setDays] = useState<Day[]>([])
   useEffect(() => {
-    setDays(generateCalendarArray(startOfMonth, endOfMonth))
+    setDays(
+      generateCalendarArray(
+        startOfMonth.startOf('week'),
+        endOfMonth.endOf('week'),
+        startOfMonth,
+        endOfMonth,
+      ),
+    )
   }, [startOfMonth, endOfMonth])
   const grid = useRef<HTMLDivElement>(null)
   const firstDateHeader = useRef<HTMLTimeElement>(null)
@@ -189,13 +198,20 @@ function MonthView({
     const dateHeader = firstDateHeader.current
     if (!gridElement || !dateHeader || !weekCount) return
     const observer = new ResizeObserver(() => {
-      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+      const rem = Number.parseFloat(
+        getComputedStyle(document.documentElement).fontSize,
+      )
       const gap = Number.parseFloat(getComputedStyle(gridElement).rowGap)
-      const weekHeight = (gridElement.clientHeight - (weekCount - 1) * gap) / weekCount
+      const weekHeight =
+        (gridElement.clientHeight - (weekCount - 1) * gap) / weekCount
       const eventGap = 0.125
-      const availableHeight = (weekHeight - dateHeader.offsetHeight) / rem - 0.25
+      const availableHeight =
+        (weekHeight - dateHeader.offsetHeight) / rem - 0.25
       setEventLineLimit(
-        Math.max(0, Math.floor((availableHeight + eventGap) / (1.25 + eventGap))),
+        Math.max(
+          0,
+          Math.floor((availableHeight + eventGap) / (1.25 + eventGap)),
+        ),
       )
     })
     observer.observe(gridElement)
@@ -258,8 +274,10 @@ function MonthView({
               })),
             ]
             const gregorianDay = Number(day.englishDate.slice(-2))
-            const primaryDay = primaryCalendar === 'hijri' ? day.hijriDay : gregorianDay
-            const secondaryDay = primaryCalendar === 'hijri' ? gregorianDay : day.hijriDay
+            const primaryDay =
+              primaryCalendar === 'hijri' ? day.hijriDay : gregorianDay
+            const secondaryDay =
+              primaryCalendar === 'hijri' ? gregorianDay : day.hijriDay
             const hasOverflow = eventLines.length > eventLineLimit
             const visibleEventCount = hasOverflow
               ? Math.max(0, eventLineLimit - 1)
@@ -278,10 +296,14 @@ function MonthView({
               >
                 <PopoverButton
                   type="button"
-                  ref={day.isToday && day.isCurrentMonth ? todayCell : undefined}
+                  ref={
+                    day.isToday && day.isCurrentMonth ? todayCell : undefined
+                  }
                   disabled={primaryDay === null}
                   aria-haspopup="dialog"
-                  aria-label={`${day.isToday ? 'Today, ' : ''}${dayjs(day.englishDate).format('dddd, MMMM Do, YYYY')}, day details`}
+                  aria-label={`${day.isToday ? 'Today, ' : ''}${dayjs(
+                    day.englishDate,
+                  ).format('dddd, MMMM Do, YYYY')}, day details`}
                   className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-olive-600 disabled:cursor-default"
                 />
                 <time
@@ -310,7 +332,9 @@ function MonthView({
                     let label = event.title
                     if (!event.allDay) {
                       const start = dayjs(event.start)
-                      const time = start.format(start.minute() === 0 ? 'ha' : 'h:mma')
+                      const time = start.format(
+                        start.minute() === 0 ? 'ha' : 'h:mma',
+                      )
                       label = `${time} • ${event.title}`
                     }
                     return (
@@ -328,7 +352,13 @@ function MonthView({
                     )
                   })}
                   {hasOverflow && (
-                    <span className={eventLineLimit ? 'pointer-events-none block h-5 truncate px-1 leading-5' : 'sr-only'}>
+                    <span
+                      className={
+                        eventLineLimit
+                          ? 'pointer-events-none block h-5 truncate px-1 leading-5'
+                          : 'sr-only'
+                      }
+                    >
                       +{eventLines.length - visibleEventCount}
                       <span className="sr-only sm:not-sr-only"> more</span>
                     </span>
@@ -361,19 +391,15 @@ function DayDetails({
   prayerTimes: ReturnType<typeof useNojumiPrayerTimes>
 }) {
   const date = dayjs(day.englishDate)
-  const hijriDate = day.hijriDay === null ? null : date.format('iDo iMMMM iYYYY')
+  const hijriDate =
+    day.hijriDay === null ? null : date.format('iDo iMMMM iYYYY')
   const gregorianDate = date.format('ddd, MMM Do, YYYY')
-  const title = primaryCalendar === 'hijri' ? hijriDate ?? gregorianDate : gregorianDate
+  const title =
+    primaryCalendar === 'hijri' ? hijriDate ?? gregorianDate : gregorianDate
   const subtitle = primaryCalendar === 'hijri' ? gregorianDate : hijriDate
-  const sortedEvents = [...events].sort(
-    (left, right) =>
-      Number(right.allDay) - Number(left.allDay) ||
-      Date.parse(left.start) - Date.parse(right.start),
-  )
   const heading = useId()
   return (
     <PopoverPanel
-      focus
       role="dialog"
       aria-labelledby={heading}
       anchor={{ to: 'bottom end', gap: 6, padding: 8 }}
@@ -383,12 +409,13 @@ function DayDetails({
         <PopoverGroup>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 id={heading} className="text-lg font-semibold leading-tight text-slate-900">
+              <h2
+                id={heading}
+                className="text-lg font-semibold leading-tight text-slate-900"
+              >
                 {title}
               </h2>
-              <p className="text-sm leading-tight text-slate-600">
-                {subtitle}
-              </p>
+              <p className="text-sm leading-tight text-slate-600">{subtitle}</p>
             </div>
             <button
               type="button"
@@ -400,52 +427,82 @@ function DayDetails({
             </button>
           </div>
 
-          {(day.events.length > 0 || sortedEvents.length > 0) && (
-            <ul aria-label="Events" className="mt-4 space-y-1 text-sm">
-              {occasionEvents(day).map((event) => (
-                <li key={event.id}>
-                  <EventDetails
-                    event={event}
-                    className="w-full cursor-pointer rounded-sm bg-olive-100 px-2 py-1 text-left font-medium text-olive-950 hover:bg-olive-200"
-                  >
-                    {event.title}
-                  </EventDetails>
-                </li>
-              ))}
-              {sortedEvents.map((event) => (
-                <li key={event.id}>
-                  <EventDetails
-                    event={event}
-                    className={clsx(
-                      'w-full cursor-pointer rounded-sm px-2 py-1 text-left',
-                      event.id.startsWith('jaffari:')
-                        ? 'bg-olive-100 text-olive-950 hover:bg-olive-200'
-                        : 'bg-sky-50 text-sky-950 hover:bg-sky-100',
-                    )}
-                  >
-                    <span className="mr-2 opacity-80">
-                      {event.allDay ? 'All day' : dayjs(event.start).format('h:mm A')}
-                    </span>
-                    {event.title}
-                    {event.calendarName && (
-                      <span className="block text-xs opacity-80">{event.calendarName}</span>
-                    )}
-                  </EventDetails>
-                </li>
-              ))}
-            </ul>
-          )}
-          <section className="@container mt-4 border-t border-slate-200 pt-3">
-            <h3 className="mb-2 text-sm font-semibold text-slate-900">Prayer times</h3>
-            <PrayerTimes
-              key={day.englishDate}
-              date={day.englishDate}
-              prayerTimes={prayerTimes}
-            />
-          </section>
+          <Agenda day={day} events={events} prayerTimes={prayerTimes} />
         </PopoverGroup>
       )}
     </PopoverPanel>
+  )
+}
+
+function Agenda({
+  day,
+  events,
+  prayerTimes,
+}: {
+  day: Day
+  events: CalendarEvent[]
+  prayerTimes: ReturnType<typeof useNojumiPrayerTimes>
+}) {
+  const sortedEvents = [...events].sort(
+    (left, right) =>
+      Number(right.allDay) - Number(left.allDay) ||
+      Date.parse(left.start) - Date.parse(right.start),
+  )
+  return (
+    <>
+      {!day.events.length && !events.length && (
+        <p className="mt-3 text-sm text-slate-500">No events</p>
+      )}
+      {(day.events.length > 0 || sortedEvents.length > 0) && (
+        <ul aria-label="Events" className="mt-4 space-y-1 text-sm">
+          {occasionEvents(day).map((event) => (
+            <li key={event.id}>
+              <EventDetails
+                event={event}
+                className="w-full cursor-pointer rounded-sm bg-olive-100 px-2 py-1 text-left font-medium text-olive-950 hover:bg-olive-200"
+              >
+                {event.title}
+              </EventDetails>
+            </li>
+          ))}
+          {sortedEvents.map((event) => (
+            <li key={event.id}>
+              <EventDetails
+                event={event}
+                className={clsx(
+                  'w-full cursor-pointer rounded-sm px-2 py-1 text-left',
+                  event.id.startsWith('jaffari:')
+                    ? 'bg-olive-100 text-olive-950 hover:bg-olive-200'
+                    : 'bg-sky-50 text-sky-950 hover:bg-sky-100',
+                )}
+              >
+                <span className="mr-2 opacity-80">
+                  {event.allDay
+                    ? 'All day'
+                    : dayjs(event.start).format('h:mm A')}
+                </span>
+                {event.title}
+                {event.calendarName && (
+                  <span className="block text-xs opacity-80">
+                    {event.calendarName}
+                  </span>
+                )}
+              </EventDetails>
+            </li>
+          ))}
+        </ul>
+      )}
+      <section className="@container mt-4 border-t border-slate-200 pt-3">
+        <h3 className="mb-2 text-sm font-semibold text-slate-900">
+          Prayer times · {prayerTimes.locationName}
+        </h3>
+        <PrayerTimes
+          key={day.englishDate}
+          date={day.englishDate}
+          prayerTimes={prayerTimes}
+        />
+      </section>
+    </>
   )
 }
 
@@ -464,9 +521,13 @@ function CalendarMenu({
   const [scriptFailed, setScriptFailed] = useState(false)
   const itemClass =
     'block w-full rounded-sm px-2 py-1.5 text-left text-sm hover:bg-slate-100 disabled:opacity-50'
-  const status = calendar.status || (scriptFailed
-    ? 'Google sign-in could not load.'
-    : calendar.loading ? 'Refreshing events…' : '')
+  const status =
+    calendar.status ||
+    (scriptFailed
+      ? 'Google sign-in could not load.'
+      : calendar.loading
+      ? 'Refreshing events…'
+      : '')
 
   return (
     <Popover>
@@ -481,7 +542,7 @@ function CalendarMenu({
         aria-label="Calendar and account settings"
         className="inline-flex size-9 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100"
       >
-        <UserCircleIcon className="h-6 w-6" aria-hidden="true" />
+        <Bars3Icon className="h-6 w-6" aria-hidden="true" />
       </PopoverButton>
       <PopoverPanel
         anchor="bottom end"
@@ -491,7 +552,13 @@ function CalendarMenu({
           Primary calendar
           <select
             value={primaryCalendar}
-            onChange={(event) => onCalendarChange(event.currentTarget.value === 'gregorian' ? 'gregorian' : 'hijri')}
+            onChange={(event) =>
+              onCalendarChange(
+                event.currentTarget.value === 'gregorian'
+                  ? 'gregorian'
+                  : 'hijri',
+              )
+            }
             className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 font-normal"
           >
             <option value="hijri">Hijri</option>
@@ -501,7 +568,7 @@ function CalendarMenu({
         <div className="mt-3 border-t border-slate-200 pt-2">
           <p className="px-2 text-sm font-medium">Prayer times</p>
           <p className="px-2 text-xs text-slate-600">
-            {prayerTimes.usesDeviceLocation ? 'Using your location' : 'Location required'}
+            {prayerTimes.locationName}
           </p>
           <button
             type="button"
@@ -511,8 +578,20 @@ function CalendarMenu({
           >
             {prayerTimes.locating
               ? 'Getting location…'
-              : prayerTimes.usesDeviceLocation ? 'Update location' : 'Use my location'}
+              : prayerTimes.usesDeviceLocation
+              ? 'Update location'
+              : 'Use my location'}
           </button>
+          {prayerTimes.usesDeviceLocation && (
+            <button
+              type="button"
+              className={itemClass}
+              disabled={prayerTimes.locating}
+              onClick={prayerTimes.resetLocation}
+            >
+              Use Jaffari Community Centre
+            </button>
+          )}
           {prayerTimes.locationError && (
             <p role="status" className="px-2 pt-1 text-xs text-slate-600">
               {prayerTimes.locationError}
@@ -522,15 +601,27 @@ function CalendarMenu({
         {googleClientId && (
           <div className="mt-3 border-t border-slate-200 pt-2">
             {calendar.account?.email && (
-              <p className="break-all px-2 pb-1 text-xs text-slate-600">{calendar.account.email}</p>
+              <p className="break-all px-2 pb-1 text-xs text-slate-600">
+                {calendar.account.email}
+              </p>
             )}
             <button
               type="button"
               className={itemClass}
-              disabled={calendar.connected ? calendar.loading : !scriptReady || !calendar.ready || calendar.connecting}
+              disabled={
+                calendar.connected
+                  ? calendar.loading
+                  : !scriptReady || !calendar.ready || calendar.connecting
+              }
               onClick={calendar.connected ? calendar.refresh : calendar.connect}
             >
-              {calendar.connected ? 'Refresh' : calendar.connecting ? 'Connecting…' : calendar.account ? 'Reconnect' : 'Sign in with Google'}
+              {calendar.connected
+                ? 'Refresh'
+                : calendar.connecting
+                ? 'Connecting…'
+                : calendar.account
+                ? 'Reconnect'
+                : 'Sign in with Google'}
             </button>
             {calendar.account && (
               <button
@@ -542,7 +633,11 @@ function CalendarMenu({
                 Disconnect
               </button>
             )}
-            {status && <p role="status" className="px-2 pt-1 text-xs text-slate-600">{status}</p>}
+            {status && (
+              <p role="status" className="px-2 pt-1 text-xs text-slate-600">
+                {status}
+              </p>
+            )}
           </div>
         )}
       </PopoverPanel>
@@ -562,7 +657,10 @@ function followingHijriMonth(year: number, month: number) {
 
 const { first, last } = hijriMonthBounds
 const firstSupportedDate = hijriMonthStart(first.year, first.month)
-const lastSupportedDate = followingHijriMonth(last.year, last.month).subtract(1, 'day')
+const lastSupportedDate = followingHijriMonth(last.year, last.month).subtract(
+  1,
+  'day',
+)
 
 function supportedDate(date: Dayjs) {
   if (date.isBefore(firstSupportedDate, 'day')) return firstSupportedDate
@@ -577,19 +675,22 @@ function formatHijriRange(start: Dayjs, end: Dayjs) {
     firstDay.iYear() !== lastDay.iYear()
       ? 'iD iMMMM iYYYY'
       : firstDay.iMonth() !== lastDay.iMonth()
-        ? 'iD iMMMM'
-        : 'iD'
+      ? 'iD iMMMM'
+      : 'iD'
   return `${firstDay.format(startFormat)} – ${lastDay.format('iD iMMMM iYYYY')}`
 }
 
 export default function Page() {
-  const [primaryCalendar, setPrimaryCalendar] = useState<PrimaryCalendar>('hijri')
+  const [primaryCalendar, setPrimaryCalendar] =
+    useState<PrimaryCalendar>('gregorian')
+  const [view, setView] = useState<View>('Month')
   const [anchorDate, setAnchorDate] = useState(() =>
     supportedDate(dayjs()).format('YYYY-MM-DD'),
   )
   useEffect(() => {
     try {
-      if (localStorage.getItem(primaryCalendarKey) === 'gregorian') setPrimaryCalendar('gregorian')
+      if (localStorage.getItem(primaryCalendarKey) === 'hijri')
+        setPrimaryCalendar('hijri')
     } catch {}
   }, [])
 
@@ -599,6 +700,36 @@ export default function Page() {
       localStorage.setItem(primaryCalendarKey, value)
     } catch {}
   }
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        event.isComposing ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey ||
+        event.shiftKey
+      )
+        return
+      if (
+        event.target instanceof Element &&
+        event.target.closest(
+          'input,textarea,select,[contenteditable],[role="dialog"],[id^="headlessui-popover-panel"]',
+        )
+      )
+        return
+      const next = views.find(
+        (view) => view[0].toLowerCase() === event.key.toLowerCase(),
+      )
+      if (next) {
+        event.preventDefault()
+        setView(next)
+      }
+    }
+    window.addEventListener('keydown', shortcut)
+    return () => window.removeEventListener('keydown', shortcut)
+  }, [])
   const [todayJump, setTodayJump] = useState(0)
   const [jaffariEvents, setJaffariEvents] = useState<CalendarEvent[]>([])
   useEffect(() => {
@@ -608,7 +739,9 @@ export default function Page() {
       if (loading) return
       loading = true
       try {
-        const response = await fetch('/api/jaffari', { signal: controller.signal })
+        const response = await fetch('/api/jaffari', {
+          signal: controller.signal,
+        })
         if (!response.ok) return
         const events: CalendarEvent[] = await response.json()
         if (!controller.signal.aborted) setJaffariEvents(events)
@@ -635,23 +768,54 @@ export default function Page() {
   const endOfMonth = isHijri
     ? followingHijriMonth(date.iYear(), date.iMonth() + 1).subtract(1, 'day')
     : date.endOf('month').startOf('day')
-  const previousDate = startOfMonth.subtract(1, 'day')
-  const nextDate = endOfMonth.add(1, 'day')
-  const startDate = startOfMonth.startOf('week')
-  const endDate = endOfMonth.endOf('week')
+  const month = view === 'Month'
+  const week = view === 'Week'
+  const startDate = month
+    ? startOfMonth.startOf('week')
+    : week
+    ? supportedDate(date.startOf('week'))
+    : date
+  const endDate = month
+    ? endOfMonth.endOf('week')
+    : week
+    ? supportedDate(date.endOf('week')).endOf('day')
+    : date.endOf('day')
+  const start = month ? startOfMonth : startDate
+  const end = month ? endOfMonth : endDate
+  const previousDate = month
+    ? start.subtract(1, 'day')
+    : date.subtract(1, week ? 'week' : 'day')
+  const nextDate = month
+    ? end.add(1, 'day')
+    : date.add(1, week ? 'week' : 'day')
   const prayerTimes = useNojumiPrayerTimes(startDate.year(), endDate.year())
   // All-day events are interpreted in the Google calendar's time zone.
   const calendar = useGoogleCalendar(
     startDate.subtract(2, 'day').toISOString(),
     endDate.add(2, 'day').toISOString(),
   )
+  const schedule =
+    view === 'Day' ? prayerTimes.scheduleFor(anchorDate) : undefined
+  const times = schedule?.[anchorDate]
   const gregorianRange = new Intl.DateTimeFormat('en-CA', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
   })
-    .formatRange(startOfMonth.toDate(), endOfMonth.toDate())
+    .formatRange(start.toDate(), end.toDate())
     .replace(/\s*–\s*/g, ' – ')
+
+  const hijriRange =
+    view === 'Day'
+      ? date.format('iD iMMMM iYYYY')
+      : formatHijriRange(start, end)
+  const gregorianLabel =
+    view === 'Day' ? date.format('dddd, MMM D, YYYY') : gregorianRange
+  const title = month
+    ? start.format(isHijri ? 'iMMMM iYYYY' : 'MMMM YYYY')
+    : isHijri
+    ? hijriRange
+    : gregorianLabel
 
   return (
     <div className="col-span-3 flex h-dvh max-h-screen w-full flex-col overflow-hidden tabular-nums">
@@ -668,6 +832,30 @@ export default function Page() {
           >
             alwaqt
           </button>
+          <div
+            role="group"
+            aria-label="Calendar view"
+            className="flex rounded-lg bg-slate-100 p-1 text-sm"
+          >
+            {views.map((option) => (
+              <button
+                key={option}
+                type="button"
+                title={`${option} (${option[0]})`}
+                aria-keyshortcuts={option[0]}
+                aria-pressed={option === view}
+                className={clsx(
+                  'rounded-md px-2 py-1 sm:px-4',
+                  option === view
+                    ? 'bg-white font-medium text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900',
+                )}
+                onClick={() => setView(option)}
+              >
+                {option}
+              </button>
+            ))}
+          </div>
           <CalendarMenu
             calendar={calendar}
             primaryCalendar={primaryCalendar}
@@ -680,44 +868,92 @@ export default function Page() {
           <div className="grid w-full max-w-sm grid-cols-[2rem_minmax(0,1fr)_2rem] items-start">
             <button
               type="button"
-              aria-label="Previous month"
+              aria-label={`Previous ${view.toLowerCase()}`}
               className="flex h-8 w-8 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 disabled:opacity-40"
-              disabled={!startOfMonth.isAfter(firstSupportedDate, 'day')}
-              onClick={() => setAnchorDate(supportedDate(previousDate).format('YYYY-MM-DD'))}
+              disabled={!start.isAfter(firstSupportedDate, 'day')}
+              onClick={() =>
+                setAnchorDate(supportedDate(previousDate).format('YYYY-MM-DD'))
+              }
             >
               <ChevronLeftIcon className="h-5 w-5" aria-hidden="true" />
             </button>
 
             <div className="px-1 text-center">
               <h1 className="text-lg font-semibold leading-8 text-slate-900 sm:text-xl">
-                {startOfMonth.format(isHijri ? 'iMMMM iYYYY' : 'MMMM YYYY')}
+                {title}
               </h1>
               <p className="text-xs text-slate-600 sm:text-sm">
-                {isHijri ? gregorianRange : formatHijriRange(startOfMonth, endOfMonth)}
+                {isHijri ? gregorianLabel : hijriRange}
               </p>
             </div>
 
             <button
               type="button"
-              aria-label="Next month"
+              aria-label={`Next ${view.toLowerCase()}`}
               className="flex h-8 w-8 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 disabled:opacity-40"
-              disabled={!endOfMonth.isBefore(lastSupportedDate, 'day')}
-              onClick={() => setAnchorDate(supportedDate(nextDate).format('YYYY-MM-DD'))}
+              disabled={!end.isBefore(lastSupportedDate, 'day')}
+              onClick={() =>
+                setAnchorDate(supportedDate(nextDate).format('YYYY-MM-DD'))
+              }
             >
               <ChevronRightIcon className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
         </div>
       </header>
-      <MonthView
-        startOfMonth={startOfMonth}
-        endOfMonth={endOfMonth}
-        primaryCalendar={primaryCalendar}
-        todayJump={todayJump}
-        calendarEvents={calendar.snapshot?.events ?? []}
-        jaffariEvents={jaffariEvents}
-        prayerTimes={prayerTimes}
-      />
+      {month ? (
+        <MonthView
+          startOfMonth={startOfMonth}
+          endOfMonth={endOfMonth}
+          primaryCalendar={primaryCalendar}
+          todayJump={todayJump}
+          calendarEvents={calendar.snapshot?.events ?? []}
+          jaffariEvents={jaffariEvents}
+          prayerTimes={prayerTimes}
+        />
+      ) : (
+        <TimeGrid
+          key={`${view}-${todayJump}`}
+          columns={generateCalendarArray(start, end).map((day) => {
+            const civil = dayjs(day.englishDate).date()
+            return {
+              date: day.englishDate,
+              primary: isHijri ? day.hijriDay : civil,
+              secondary: isHijri ? civil : day.hijriDay,
+              events: [
+                ...occasionEvents(day),
+                ...eventsOnDay(jaffariEvents, day.englishDate),
+                ...eventsOnDay(
+                  calendar.snapshot?.events ?? [],
+                  day.englishDate,
+                ),
+                ...(times
+                  ? prayerEvents(
+                      day.englishDate,
+                      times,
+                      prayerTimes.locationName,
+                    )
+                  : []),
+              ],
+            }
+          })}
+          onDay={
+            week
+              ? (date) => {
+                  setAnchorDate(date)
+                  setView('Day')
+                }
+              : undefined
+          }
+          status={
+            week || times
+              ? undefined
+              : schedule === undefined
+              ? 'Loading prayer times…'
+              : 'Prayer times unavailable.'
+          }
+        />
+      )}
     </div>
   )
 }

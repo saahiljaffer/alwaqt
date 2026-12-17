@@ -1,12 +1,12 @@
 export type PrayerLocation = { latitude: number; longitude: number }
 
 export type PrayerTimes = {
-  imsak?: string
-  fajr?: string
-  sunrise?: string
-  dhuhr?: string
-  sunset?: string
-  maghrib?: string
+  imsak?: number
+  fajr?: number
+  sunrise?: number
+  dhuhr?: number
+  sunset?: number
+  maghrib?: number
 }
 
 export type PrayerSchedule = Record<string, PrayerTimes>
@@ -28,7 +28,7 @@ function clockMinutes(value?: string) {
   return match ? Number(match[1]) * 60 + Number(match[2]) : undefined
 }
 
-function displayTime(minutes?: number) {
+export function displayTime(minutes?: number) {
   if (minutes === undefined) return undefined
   const time = (minutes + 1440) % 1440
   return `${Math.floor(time / 60) % 12 || 12}:${String(time % 60).padStart(
@@ -70,12 +70,12 @@ export async function fetchNojumiPrayerTimes(
       continue
     const fajr = clockMinutes(row.fajr)
     schedule[date] = {
-      imsak: displayTime(fajr === undefined ? undefined : fajr - 5),
-      fajr: displayTime(fajr),
-      sunrise: displayTime(clockMinutes(row.sunrise)),
-      dhuhr: displayTime(clockMinutes(row.dhuhr)),
-      sunset: displayTime(clockMinutes(row.sunset)),
-      maghrib: displayTime(clockMinutes(row.maghreb)),
+      imsak: fajr === undefined ? undefined : fajr - 5,
+      fajr: fajr,
+      sunrise: clockMinutes(row.sunrise),
+      dhuhr: clockMinutes(row.dhuhr),
+      sunset: clockMinutes(row.sunset),
+      maghrib: clockMinutes(row.maghreb),
     }
   }
   const dayCount = (Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / 86400000

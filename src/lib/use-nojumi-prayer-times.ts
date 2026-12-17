@@ -5,20 +5,21 @@ import {
   type PrayerSchedule,
 } from './nojumi-prayer-times'
 
+const jaffari = { latitude: 43.8417, longitude: -79.46073 }
+
 export function useNojumiPrayerTimes(firstYear: number, lastYear: number) {
   const [deviceLocation, setDeviceLocation] = useState<PrayerLocation | null>(
     null,
   )
-  const [locating, setLocating] = useState(true)
+  const [locating, setLocating] = useState(false)
   const locationRequest = useRef(false)
   const [locationError, setLocationError] = useState('')
   const [schedules, setSchedules] = useState<
     Record<string, PrayerSchedule | null>
   >({})
   const requests = useRef(new Map<string, Promise<PrayerSchedule>>())
-  const locationPrefix = deviceLocation
-    ? `${deviceLocation.latitude},${deviceLocation.longitude}:`
-    : undefined
+  const location = deviceLocation ?? jaffari
+  const locationPrefix = `${location.latitude},${location.longitude}:`
 
   const requestDeviceLocation = useCallback(() => {
     if (locationRequest.current) return
@@ -43,7 +44,7 @@ export function useNojumiPrayerTimes(firstYear: number, lastYear: number) {
       (error) => {
         setLocationError(
           error.code === 1
-            ? 'Allow location access in your browser to see prayer times.'
+            ? 'Location access denied. Keeping the current prayer location.'
             : 'Could not get your location.',
         )
         locationRequest.current = false
@@ -54,18 +55,13 @@ export function useNojumiPrayerTimes(firstYear: number, lastYear: number) {
   }, [])
 
   useEffect(() => {
-    requestDeviceLocation()
-  }, [requestDeviceLocation])
-
-  useEffect(() => {
-    if (!deviceLocation || !locationPrefix) return
     let active = true
     const cache = requests.current
     for (let year = firstYear; year <= lastYear; year++) {
       const key = `${locationPrefix}${year}`
       let request = cache.get(key)
       if (!request) {
-        request = fetchNojumiPrayerTimes(year, deviceLocation).catch(
+        request = fetchNojumiPrayerTimes(year, location).catch(
           (error) => {
             cache.delete(key)
             throw error
@@ -86,16 +82,19 @@ export function useNojumiPrayerTimes(firstYear: number, lastYear: number) {
     return () => {
       active = false
     }
-  }, [deviceLocation, firstYear, lastYear, locationPrefix])
+  }, [location, firstYear, lastYear, locationPrefix])
 
   return {
+    locationName: deviceLocation ? 'My location' : 'Jaffari Community Centre',
     usesDeviceLocation: !!deviceLocation,
+    resetLocation: () => {
+      setDeviceLocation(null)
+      setLocationError('')
+    },
     locating,
     locationError,
     requestDeviceLocation,
     scheduleFor: (date: string) =>
-      locationPrefix
-        ? schedules[`${locationPrefix}${date.slice(0, 4)}`]
-        : undefined,
+      schedules[`${locationPrefix}${date.slice(0, 4)}`],
   }
 }
