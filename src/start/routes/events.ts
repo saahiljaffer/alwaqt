@@ -3,8 +3,11 @@ import { createFileRoute } from '@tanstack/react-router'
 export const Route = createFileRoute('/events')({
   server: {
     handlers: {
-      GET: ({ request }) =>
-        Response.redirect(new URL('/events.ics', request.url), 308),
+      GET: () =>
+        new Response(null, {
+          status: 308,
+          headers: { Location: '/events.ics' },
+        }),
     },
   },
 })

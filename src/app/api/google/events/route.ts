@@ -4,7 +4,6 @@ import { reconcile } from '@/lib/push/sync'
 import { watches, googleEvents } from '@/lib/schema'
 import { eventOverlapsRange } from '@/lib/google-calendar'
 
-export const dynamic = 'force-dynamic'
 
 export async function POST(request: Request) {
   if (

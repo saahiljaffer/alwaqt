@@ -1,58 +1,37 @@
-# Protocol
+# Alwaqt
 
-Protocol is a [Tailwind UI](https://tailwindui.com) site template built using [Tailwind CSS](https://tailwindcss.com) and [Next.js](https://nextjs.org).
+Alwaqt is a local-first Gregorian and Hijri calendar built with React and TanStack Start. Dexie stores offline data. Google Calendar push updates and account sync use PostgreSQL.
 
-## Getting started
+## Run locally
 
-To get started with this template, first install the npm dependencies:
+Use Node 24 from the repository root. Guest mode works without credentials.
 
-```bash
-npm install
-```
-
-Next, run the development server:
-
-```bash
+```sh
+npm ci --ignore-scripts
 npm run dev
 ```
 
-Finally, open [http://localhost:3000](http://localhost:3000) in your browser to view the website.
+Open [localhost:3001](http://localhost:3001/). For Google sign-in and database setup see [local development and sync](LOCAL_FIRST.md). The existing `NEXT_PUBLIC_GOOGLE_CLIENT_ID` name is retained for compatibility. Set it before building and at runtime. No other Google settings should enter the client bundle.
 
-## Customizing
+## Public calendar
 
-You can start editing this template by modifying the files in the `/src` folder. The site will auto-update as you edit these files.
+Subscribe to `https://<your-host>/events.ics` in [Google Calendar](https://support.google.com/calendar/answer/37100?hl=en) under **Other calendars → From URL**. The feed contains public occasions only and works without a Google session. The existing `/events` and `/api/ical` URLs redirect to the same file.
 
-## Global search
+After editing `src/lib/occasions.mjs` or extending the Hijri table, run `npm run calendar:generate`, review the changes to `public/events.ics` and rebuild. Keep event IDs stable so subscribers retain existing events.
 
-This template includes a global search that's powered by the [FlexSearch](https://github.com/nextapps-de/flexsearch) library. It's available by clicking the search input or by using the `⌘K` shortcut.
+## Production and home hosting
 
-This feature requires no configuration, and works out of the box by automatically scanning your documentation pages to build its index. You can adjust the search parameters by editing the `/src/mdx/search.mjs` file.
+Run `npm run build`, `npm run lint` and `npm test` before deploying. HTTP tests exercise the compiled server. Set `TEST_DATABASE_URL` to a migrated, disposable local PostgreSQL database to include the integration tests.
 
-## License
+Run `npm start` in the project directory with the production environment and built assets. The Node server binds to `127.0.0.1:3001` by default. Set `PORT` to change it. Use a service manager to restart the process after reboots.
 
-This site template is a commercial product and is licensed under the [Tailwind UI license](https://tailwindui.com/license).
+A [named Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) can forward a public HTTPS hostname to `http://127.0.0.1:3001` when cloudflared runs on the same machine. Keep PostgreSQL private. Use the production server, never the Vite development server, as the tunnel origin.
 
-## Learn more
+- Set both `APP_ORIGIN` and `GOOGLE_WEBHOOK_ORIGIN` to the public HTTPS origin without a trailing slash. Register that origin with Google OAuth.
+- Allow Google to fetch `/events.ics` and POST to `/api/google/webhook` without an interactive challenge. Keep the webhook's channel-token checks enabled.
+- Bypass CDN caching for `/api/*`. Preserve `text/event-stream` for live updates. [Quick Tunnels do not support SSE](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/).
+- Schedule the maintenance request in [the sync guide](LOCAL_FIRST.md) every 12 hours. Monitor failures, keep the host awake, and back up PostgreSQL and the encryption key separately.
 
-To learn more about the technologies used in this site template, see the following resources:
+After deployment, check that the public feed returns HTTP 200 with `Content-Type: text/calendar` and starts with `BEGIN:VCALENDAR`. Verify that a Google Calendar change reaches a signed-in tab without refreshing it.
 
-- [Tailwind CSS](https://tailwindcss.com/docs) - the official Tailwind CSS documentation
-- [Next.js](https://nextjs.org/docs) - the official Next.js documentation
-- [Headless UI](https://headlessui.dev) - the official Headless UI documentation
-- [Framer Motion](https://www.framer.com/docs/) - the official Framer Motion documentation
-- [MDX](https://mdxjs.com/) - the official MDX documentation
-- [Algolia Autocomplete](https://www.algolia.com/doc/ui-libraries/autocomplete/introduction/what-is-autocomplete/) - the official Algolia Autocomplete documentation
-- [FlexSearch](https://github.com/nextapps-de/flexsearch) - the official FlexSearch documentation
-- [Zustand](https://docs.pmnd.rs/zustand/getting-started/introduction) - the official Zustand documentation
-
-## Google Calendar
-
-For the base calendar connection, follow these steps.
-
-1. Enable the Google Calendar API in a Google Cloud project. Configure the OAuth consent screen and add your test accounts while the app is in testing.
-2. Create a **Web application** OAuth client. Add `http://localhost:3001` and your production origin under **Authorized JavaScript origins**.
-3. Set `NEXT_PUBLIC_GOOGLE_CLIENT_ID` to that client's ID in `.env.local` for development and in the build environment for production. Restart the dev server or rebuild after changing it.
-
-Alwaqt requests `calendar.calendarlist.readonly` and `calendar.events` on first login to list calendars and read and create events. Include both scopes on the OAuth consent screen. With only the client ID configured, browser access expires and reconnecting is required. This mode can refresh on window focus and has no polling timer.
-
-For background updates, configure the [Google push service](LOCAL_FIRST.md#google-calendar-push). It uses a public HTTPS webhook, encrypted Google refresh tokens, Postgres and Server-Sent Events.
+See [LICENSE.md](LICENSE.md) for the original template license.

@@ -1,19 +1,31 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { serve } from 'srvx/node'
-import app from '../dist/server/server.mjs'
+import { startServer } from '../src/http.mjs'
+import { readFile } from 'node:fs/promises'
+import ICAL from 'ical.js'
 
 // Use the real HTTP adapter and compiled route tree. Only Google is simulated.
 async function listen(t) {
-  const server = await serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch: app.fetch,
-  }).ready()
+  const server = await startServer(0).ready()
   t.after(() => server.close(true))
   const send = globalThis.fetch
   return (path, init) => send(new URL(path, server.url), init)
 }
+
+test('public calendar and subscription aliases retain the original event IDs', async (t) => {
+  const request = await listen(t)
+  const source = await readFile('public/events.ics', 'utf8')
+  const calendar = new ICAL.Component(ICAL.parse(source))
+  assert.ok(calendar.getAllSubcomponents('vevent').length > 0)
+  for (const path of ['/events.ics', '/events', '/api/ical']) {
+    const feed = await request(path)
+    assert.equal(feed.status, 200)
+    assert.equal(new URL(feed.url).pathname, '/events.ics')
+    assert.match(feed.headers.get('content-type'), /^text\/calendar/)
+    assert.equal(await feed.text(), source)
+  }
+  assert.equal((await request('/docs')).status, 404)
+})
 
 test('calendar, date APIs and unauthenticated routes', async (t) => {
   const request = await listen(t)

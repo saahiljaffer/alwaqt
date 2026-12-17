@@ -1,7 +1,6 @@
 import { sessionOwner } from '@/lib/push/auth'
 import { database } from '@/lib/postgres'
 
-export const dynamic = 'force-dynamic'
 export async function GET(request: Request) {
   const owner = await sessionOwner(request)
   if (!owner) return new Response(null, { status: 401 })

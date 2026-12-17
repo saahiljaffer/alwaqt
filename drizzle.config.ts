@@ -1,7 +1,10 @@
 import { defineConfig } from 'drizzle-kit'
-import { loadEnvConfig } from '@next/env'
+import { existsSync } from 'node:fs'
 
-loadEnvConfig(process.cwd())
+for (const file of ['.env.local', '.env']) {
+  if (existsSync(file)) process.loadEnvFile(file)
+}
+
 export default defineConfig({
   dialect: 'postgresql',
   schema: './src/lib/schema.ts',

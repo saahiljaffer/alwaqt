@@ -2,6 +2,14 @@ import { createRootRoute, HeadContent, Scripts } from '@tanstack/react-router'
 import '@/styles/tailwind.css'
 
 export const Route = createRootRoute({
+  notFoundComponent: () => (
+    <main className="m-auto p-6 text-center">
+      <h1 className="text-xl font-semibold">Page not found</h1>
+      <a className="text-blue-600 underline" href="/">
+        Return to the calendar
+      </a>
+    </main>
+  ),
   head: () => ({
     meta: [
       { charSet: 'utf-8' },

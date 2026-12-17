@@ -1,10 +1,7 @@
 import { type Config } from 'tailwindcss'
-import typographyStyles from './typography'
-import typographyPlugin from '@tailwindcss/typography'
-import headlessuiPlugin from '@headlessui/tailwindcss'
 
 export default {
-  content: ['./src/**/*.{js,mjs,jsx,ts,tsx,mdx}'],
+  content: ['./src/**/*.{js,mjs,jsx,ts,tsx}'],
   darkMode: 'class',
   theme: {
     fontSize: {
@@ -23,7 +20,6 @@ export default {
       '8xl': ['6rem', { lineHeight: '1' }],
       '9xl': ['8rem', { lineHeight: '1' }],
     },
-    typography: typographyStyles,
     extend: {
       boxShadow: {
         glow: '0 0 4px rgb(0 0 0 / 0.1)',
@@ -42,5 +38,4 @@ export default {
       },
     },
   },
-  plugins: [typographyPlugin, headlessuiPlugin],
 } satisfies Config

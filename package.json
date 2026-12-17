@@ -1,67 +1,40 @@
 {
-  "name": "tailwindui-protocol",
+  "name": "alwaqt",
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --webpack",
-    "build": "next build --webpack",
-    "start": "next start",
+    "dev": "node --env-file-if-exists=.env.local node_modules/vite/bin/vite.js --port 3001 --strictPort",
+    "build": "vite build && tsc --noEmit",
+    "start": "node --env-file-if-exists=.env.local server.mjs",
     "lint": "eslint src tests",
     "db:start": "docker compose --env-file .env.local up -d --wait db",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "test:sync": "tsx --test tests/*.test.ts",
-    "dev:tanstack": "node --env-file-if-exists=.env.local node_modules/vite/bin/vite.js --port 3100 --strictPort",
-    "build:tanstack": "vite build && tsc --noEmit -p tsconfig.tanstack.json",
-    "start:tanstack": "node --env-file-if-exists=.env.local node_modules/srvx/bin/srvx.mjs --prod --dir . --entry ./dist/server/server.mjs --static ./dist/client --host localhost --port 3100",
-    "test:tanstack": "node --test tests/tanstack.test.mjs"
+    "test:http": "node --test tests/tanstack.test.mjs",
+    "test": "npm run test:sync && npm run test:http",
+    "calendar:generate": "node src/app/event.mjs"
   },
   "browserslist": "defaults, not ie <= 11",
   "dependencies": {
-    "@algolia/autocomplete-core": "^1.19.15",
     "@headlessui/react": "^2.2.10",
-    "@headlessui/tailwindcss": "^0.2.2",
     "@heroicons/react": "^2.2.0",
-    "@mdx-js/loader": "^3.1.1",
-    "@mdx-js/react": "^3.1.1",
-    "@next/mdx": "^16.5.3",
-    "@sindresorhus/slugify": "^4.0.1",
-    "@tailwindcss/postcss": "^4.3.5",
-    "@tailwindcss/typography": "^0.5.20",
     "@tanstack/react-router": "^1.171.0",
     "@tanstack/react-start": "^1.170.1",
-    "acorn": "^8.19.2",
     "better-sqlite3": "^13.2.0",
     "clsx": "^2.1.1",
     "dayjs": "^1.11.23",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
     "drizzle-orm": "^0.45.4",
-    "fast-glob": "^3.3.3",
-    "flexsearch": "^0.8.212",
-    "framer-motion": "^15.0.3",
     "ical.js": "^2.2.1",
-    "ics": "^3.13.3",
-    "mdast-util-to-string": "^4.0.0",
-    "mdx-annotations": "^0.1.4",
-    "next": "^16.5.3",
-    "next-themes": "^0.4.6",
     "postgres": "^4.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-highlight-words": "^1.0.0",
-    "remark": "^15.0.1",
-    "remark-gfm": "^4.0.1",
-    "remark-mdx": "^3.1.1",
-    "shiki": "^4.6.1",
-    "simple-functional-loader": "^1.2.1",
-    "srvx": "^1.0.10",
-    "tailwindcss": "^4.3.5",
-    "unist-util-filter": "^5.0.1",
-    "unist-util-visit": "^5.2.0",
-    "zustand": "^5.1.0"
+    "srvx": "^1.0.10"
   },
   "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
@@ -69,23 +42,27 @@
     "@vitejs/plugin-react": "^6.3.1",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9.39.5",
-    "eslint-config-next": "^16.5.3",
+    "eslint-plugin-import": "^2.32.0",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "fake-indexeddb": "^6.2.9",
     "prettier": "^3.10.3",
     "prettier-plugin-tailwindcss": "^0.8.1",
+    "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
     "typescript": "~6.0.3",
-    "vite": "^8.4.4"
+    "typescript-eslint": "^8.76.0",
+    "vite": "^8.4.4",
+    "ics": "^3.13.3"
   },
   "overrides": {
-    "@tailwindcss/typography": {
-      "postcss-selector-parser": "^6.1.5"
-    },
     "@esbuild-kit/core-utils": {
       "esbuild": "^0.25.12"
     }
   },
   "engines": {
     "node": "^22.15.0 || >=24"
-  }
+  },
+  "type": "module"
 }

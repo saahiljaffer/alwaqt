@@ -8,7 +8,6 @@ import {
 } from '@/lib/push/auth'
 import { disconnectGoogle } from '@/lib/push/sync'
 
-export const dynamic = 'force-dynamic'
 function reply(data: unknown, status = 200) {
   return Response.json(data, {
     status,

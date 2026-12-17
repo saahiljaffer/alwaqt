@@ -100,7 +100,7 @@ test(
     await reconcile(sub, 'fake')
     assert.equal(watchesCreated, 2)
     const headers = { cookie: cookieName + '=' + session.secret }
-    const range = (subject = sub) =>
+    const range = (subject: string = sub) =>
       new Request(
         origin +
           '/api/google/events?' +

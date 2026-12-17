@@ -21,7 +21,7 @@ Public centre feeds and default schedules are cached separately. Device coordina
 
 ## Tests
 
-Run npm run test:sync for IndexedDB tests. Set TEST_DATABASE_URL to a migrated local database to include the Postgres/API and notification tests. They use simulated Google responses, real Postgres transactions and isolated test accounts.
+Run `npm run build` followed by `npm test` for IndexedDB and compiled HTTP tests. Set TEST_DATABASE_URL to a migrated local database to include the Postgres/API and notification tests. They use simulated Google responses, real Postgres transactions and isolated test accounts.
 
 ## Google Calendar push
 
@@ -41,7 +41,7 @@ Set these values in the server environment. Only the Google client ID is public.
 
 Sign in again after enabling push. The Google popup sends an authorization code to the server. A 30-day HttpOnly session lets this browser resume. The server encrypts refresh tokens using AES-GCM and uses a separate per-channel verification token. Access tokens still support browser event creation and prayer sync. Disconnect removes the account's server sessions, watches and cached Google events across devices. It keeps prayer data. If Google does not issue an offline grant on reconnect, remove the app's existing Google authorization and sign in again.
 
-Configure the host scheduler to run the following once every 12 hours with server secrets injected. The endpoint renews channels expiring within a day, cleans up expired sessions and reconciles missed changes. Monitor non-2xx responses. The scheduler is external to Next.js.
+Configure the host scheduler to run the following once every 12 hours with server secrets injected. The endpoint renews channels expiring within a day, cleans up expired sessions and reconciles missed changes. Monitor non-2xx responses. Run the scheduler independently of the Node server.
 
 ```sh
 curl --fail --silent --show-error --request POST \
