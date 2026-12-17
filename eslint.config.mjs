@@ -3,8 +3,13 @@ import nextVitals from 'eslint-config-next/core-web-vitals'
 export default [
   ...nextVitals,
   {
+    files: ['src/start/routes/__root.tsx'],
+    rules: { '@next/next/no-head-element': 'off' },
+  },
+  { ignores: ['src/start/routeTree.gen.ts'] },
+  {
     files: [
-      'src/app/page.tsx',
+      'src/app/Calendar.tsx',
       'src/components/{NewEvent,Search,ThemeToggle}.tsx',
       'src/lib/use-local-state.ts',
     ],

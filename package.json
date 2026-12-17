@@ -10,7 +10,11 @@
     "db:start": "docker compose --env-file .env.local up -d --wait db",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "test:sync": "tsx --test tests/*.test.ts"
+    "test:sync": "tsx --test tests/*.test.ts",
+    "dev:tanstack": "node --env-file-if-exists=.env.local node_modules/vite/bin/vite.js --port 3100 --strictPort",
+    "build:tanstack": "vite build && tsc --noEmit -p tsconfig.tanstack.json",
+    "start:tanstack": "node --env-file-if-exists=.env.local node_modules/srvx/bin/srvx.mjs --prod --dir . --entry ./dist/server/server.mjs --static ./dist/client --host localhost --port 3100",
+    "test:tanstack": "node --test tests/tanstack.test.mjs"
   },
   "browserslist": "defaults, not ie <= 11",
   "dependencies": {
@@ -24,6 +28,8 @@
     "@sindresorhus/slugify": "^4.0.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/typography": "^0.5.20",
+    "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-start": "^1.170.1",
     "acorn": "^8.19.2",
     "better-sqlite3": "^13.2.0",
     "clsx": "^2.1.1",
@@ -49,6 +55,7 @@
     "remark-mdx": "^3.1.1",
     "shiki": "^4.6.1",
     "simple-functional-loader": "^1.2.1",
+    "srvx": "^1.0.10",
     "tailwindcss": "^4.3.5",
     "unist-util-filter": "^5.0.1",
     "unist-util-visit": "^5.2.0",
@@ -59,6 +66,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.3",
@@ -66,7 +74,8 @@
     "prettier": "^3.10.3",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tsx": "^4.23.16",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "vite": "^8.4.4"
   },
   "overrides": {
     "@tailwindcss/typography": {

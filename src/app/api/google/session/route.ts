@@ -1,4 +1,3 @@
-import { NextResponse } from 'next/server'
 import {
   cookieName,
   credentials,
@@ -11,7 +10,7 @@ import { disconnectGoogle } from '@/lib/push/sync'
 
 export const dynamic = 'force-dynamic'
 function reply(data: unknown, status = 200) {
-  return NextResponse.json(data, {
+  return Response.json(data, {
     status,
     headers: { 'Cache-Control': 'private, no-store' },
   })
@@ -42,13 +41,13 @@ export async function POST(request: Request) {
     if (typeof code !== 'string' || !code) return reply(null, 400)
     const { secret, ...session } = await signIn(code)
     const response = reply(session)
-    response.cookies.set(cookieName, secret, {
-      path: '/api/google',
-      httpOnly: true,
-      sameSite: 'strict',
-      secure: process.env.APP_ORIGIN!.startsWith('https:'),
-      maxAge: lifetime,
-    })
+    const secure = process.env.APP_ORIGIN!.startsWith('https:')
+      ? '; Secure'
+      : ''
+    response.headers.set(
+      'Set-Cookie',
+      `${cookieName}=${secret}; Path=/api/google; Max-Age=${lifetime}; HttpOnly; SameSite=Strict${secure}`,
+    )
     return response
   } catch {
     return reply(null, 401)
@@ -59,6 +58,9 @@ export async function DELETE(request: Request) {
   const session = await sessionOwner(request)
   if (session) await disconnectGoogle(session.subject)
   const response = reply(null)
-  response.cookies.set(cookieName, '', { path: '/api/google', maxAge: 0 })
+  response.headers.set(
+    'Set-Cookie',
+    `${cookieName}=; Path=/api/google; Max-Age=0; HttpOnly; SameSite=Strict`,
+  )
   return response
 }

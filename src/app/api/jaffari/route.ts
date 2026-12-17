@@ -15,10 +15,11 @@ export async function GET(request: Request) {
   // Zainabiya Community Centre still uses the ZIC category on jaffari.org.
   url.searchParams.set('tribe_events_cat', centre === 'zcc' ? 'zic' : centre)
   try {
-    const response = await fetch(url, {
+    const options = {
       next: { revalidate: 3600 },
       signal: AbortSignal.timeout(10000),
-    })
+    }
+    const response = await fetch(url, options)
     if (!response.ok) throw new Error('Jaffari calendar unavailable')
 
     const source = await response.text()
