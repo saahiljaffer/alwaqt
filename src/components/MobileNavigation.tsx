@@ -6,7 +6,7 @@ import {
   Suspense,
   useContext,
   useEffect,
-  useRef,
+  useState,
 } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { Dialog, Transition } from '@headlessui/react'
@@ -55,8 +55,8 @@ function MobileNavigationDialog({
 }) {
   let pathname = usePathname()
   let searchParams = useSearchParams()
-  let initialPathname = useRef(pathname).current
-  let initialSearchParams = useRef(searchParams).current
+  let [initialPathname] = useState(pathname)
+  let [initialSearchParams] = useState(searchParams)
 
   useEffect(() => {
     if (pathname !== initialPathname || searchParams !== initialSearchParams) {

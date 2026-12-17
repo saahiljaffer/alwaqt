@@ -26,13 +26,9 @@ const languageNames: Record<string, string> = {
   go: 'Go',
 }
 
-function getPanelTitle({
-  title,
-  language,
-}: {
-  title?: string
-  language?: string
-}) {
+type PanelTitleProps = { title?: string; language?: string }
+
+function getPanelTitle({ title, language }: PanelTitleProps) {
   if (title) {
     return title
   }
@@ -144,7 +140,7 @@ function CodePanel({
 }) {
   let child = Children.only(children)
 
-  if (isValidElement(child)) {
+  if (isValidElement<{ tag?: string; label?: string; code?: string }>(child)) {
     tag = child.props.tag ?? tag
     label = child.props.label ?? label
     code = child.props.code ?? code
@@ -200,7 +196,7 @@ function CodeGroupHeader({
                   : 'border-transparent text-zinc-400 hover:text-zinc-300',
               )}
             >
-              {getPanelTitle(isValidElement(child) ? child.props : {})}
+              {getPanelTitle(isValidElement<PanelTitleProps>(child) ? child.props : {})}
             </Tab>
           ))}
         </Tab.List>
@@ -232,7 +228,7 @@ function CodeGroupPanels({
 
 function usePreventLayoutShift() {
   let positionRef = useRef<HTMLElement>(null)
-  let rafRef = useRef<number>()
+  let rafRef = useRef<number | undefined>(undefined)
 
   useEffect(() => {
     return () => {
@@ -313,7 +309,7 @@ export function CodeGroup({
 }: React.ComponentPropsWithoutRef<typeof CodeGroupPanels> & { title: string }) {
   let languages =
     Children.map(children, (child) =>
-      getPanelTitle(isValidElement(child) ? child.props : {}),
+      getPanelTitle(isValidElement<PanelTitleProps>(child) ? child.props : {}),
     ) ?? []
   let tabGroupProps = useTabGroupProps(languages)
   let hasTabs = Children.count(children) > 1

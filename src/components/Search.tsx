@@ -325,7 +325,7 @@ function SearchDialog({
 }) {
   let formRef = useRef<React.ElementRef<'form'>>(null)
   let panelRef = useRef<React.ElementRef<'div'>>(null)
-  let inputRef = useRef<React.ElementRef<typeof SearchInput>>(null)
+  let [inputElement, setInputElement] = useState<HTMLInputElement | null>(null)
   let { autocomplete, autocompleteState } = useAutocomplete({
     close() {
       setOpen(false)
@@ -393,12 +393,10 @@ function SearchDialog({
               <div {...autocomplete.getRootProps({})}>
                 <form
                   ref={formRef}
-                  {...autocomplete.getFormProps({
-                    inputElement: inputRef.current,
-                  })}
+                  {...autocomplete.getFormProps({ inputElement })}
                 >
                   <SearchInput
-                    ref={inputRef}
+                    ref={setInputElement}
                     autocomplete={autocomplete}
                     autocompleteState={autocompleteState}
                     onClose={() => setOpen(false)}

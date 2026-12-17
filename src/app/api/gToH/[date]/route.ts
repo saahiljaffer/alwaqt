@@ -3,11 +3,11 @@ import hijri from '@/lib/hijri'
 
 export async function GET(
   request: Request,
-  { params }: { params: { date: string } },
+  { params }: { params: Promise<{ date: string }> },
 ) {
   dayjs.extend(hijri)
 
-  const date = dayjs(params.date)
+  const date = dayjs((await params).date)
 
   return Response.json({
     year: date.format('iYYYY'),

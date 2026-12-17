@@ -424,7 +424,6 @@ const hijri = (option, dayjsClass, dayjsFactory) => {
       if (pl && pl !== true) this.$L = this.locale(pl).$L
       // use != to treat
       // input number 1410715640579 and format string '1410715640579' equal
-      // eslint-disable-next-line eqeqeq
       if (isStrict && date != this.format(format)) {
         this.$d = new Date('')
       }

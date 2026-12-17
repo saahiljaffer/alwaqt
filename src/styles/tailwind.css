@@ -22,7 +22,7 @@
 
 @layer base {
   :root {
-    --shiki-color-text: var(--color-white);
+    --shiki-foreground: var(--color-white);
     --shiki-token-constant: var(--color-emerald-300);
     --shiki-token-string: var(--color-emerald-300);
     --shiki-token-comment: var(--color-zinc-500);

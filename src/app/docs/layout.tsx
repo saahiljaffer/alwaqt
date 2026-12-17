@@ -10,8 +10,10 @@ import { type Section } from '@/components/SectionProvider'
 export const metadata: Metadata = {
   title: {
     template: '%s - alwaqt',
-    default: 'alwaqt',
+    absolute: 'alwaqt | API',
   },
+  description:
+    'Learn everything there is to know about the alwaqt API and integrate it into your product.',
 }
 
 export default async function RootLayout({
@@ -22,21 +24,17 @@ export default async function RootLayout({
   let pages = await glob('**/*.mdx', { cwd: 'src/app/docs' })
   let allSectionsEntries = (await Promise.all(
     pages.map(async (filename) => [
-      '/' + filename.replace(/(^|\/)page\.mdx$/, ''),
+      '/docs' + filename.replace(/(^|\/)page\.mdx$/, ''),
       (await import(`./${filename}`)).sections,
     ]),
   )) as Array<[string, Array<Section>]>
   let allSections = Object.fromEntries(allSectionsEntries)
 
   return (
-    <html lang="en" className="h-full" suppressHydrationWarning>
-      <body className="flex min-h-full bg-white antialiased dark:bg-zinc-900">
-        <Providers>
-          <div className="w-full">
-            <Layout allSections={allSections}>{children}</Layout>
-          </div>
-        </Providers>
-      </body>
-    </html>
+    <Providers>
+      <div className="w-full">
+        <Layout allSections={allSections}>{children}</Layout>
+      </div>
+    </Providers>
   )
 }

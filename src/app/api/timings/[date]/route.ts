@@ -14,9 +14,9 @@ function formatTime(time: string, isDst: number): string {
 
 export async function GET(
   request: Request,
-  { params }: { params: { date: string } },
+  { params }: { params: Promise<{ date: string }> },
 ) {
-  const date = params.date
+  const date = (await params).date
   const d = dayjs.utc(date).hour(12)
   const month = String(d.month() + 1) // 1-12, match TEXT column
   const day = String(d.date()) // 1-31, match TEXT column

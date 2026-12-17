@@ -33,7 +33,7 @@ export function NewEvent({ date, session, onSaved }: Props) {
   const [saved, setSaved] = useState(false)
   const [reload, setReload] = useState(0)
   const [reconnect, setReconnect] = useState(false)
-  const attempt = useRef<{ signature: string; id: string }>()
+  const attempt = useRef<{ signature: string; id: string } | undefined>(undefined)
   const token = session.token?.value
 
   useEffect(() => {
