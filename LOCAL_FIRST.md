@@ -34,7 +34,7 @@ Set these values in the server environment. Only the Google client ID is public.
 | NEXT_PUBLIC_GOOGLE_CLIENT_ID | Web client from the Google Cloud project with Calendar API enabled |
 | GOOGLE_CLIENT_SECRET | Secret matching that web client |
 | APP_ORIGIN | Exact authorized JavaScript origin without a trailing slash, e.g. `http://localhost:3001` for development |
-| GOOGLE_WEBHOOK_ORIGIN | Public HTTPS origin, e.g. `https://calendar.example.com`. Google must be able to POST to `/api/google/webhook` without an interactive login. For local tests expose only this path through a trusted HTTPS reverse proxy. |
+| GOOGLE_WEBHOOK_ORIGIN | Public HTTPS origin, e.g. `https://api.example.com`. Google must be able to POST to `/api/google/webhook` without an interactive login. For local tests expose only this path through a trusted HTTPS reverse proxy. |
 | GOOGLE_PUSH_KEY | Stable independent 32-byte key in hex. Generate once using `openssl rand -hex 32`. Losing it requires reconnecting users. |
 | GOOGLE_MAINTENANCE_SECRET | Separate random bearer secret generated with `openssl rand -hex 32` |
 | DATABASE_URL | Server-only direct Postgres URL |
@@ -46,7 +46,7 @@ Configure the host scheduler to run the following once every 12 hours with serve
 ```sh
 curl --fail --silent --show-error --request POST \
   --header "Authorization: Bearer ${GOOGLE_MAINTENANCE_SECRET}" \
-  "${APP_ORIGIN}/api/google/maintenance"
+  "${GOOGLE_WEBHOOK_ORIGIN}/api/google/maintenance"
 ```
 
 Each readable calendar has a channel and an incremental cursor. A separate calendar-list channel detects membership changes. The initial mirror contains the previous, current and following UTC calendar years, including expanded recurring instances. The server stores titles, dates, descriptions and locations in Postgres, so use a private database with appropriate access controls and retention. Out-of-window views read Google directly. Notification processing commits event changes, deletions and the next cursor together. PostgreSQL signals the browser stream after commit. The browser refreshes its visible range and updates IndexedDB. The stream heartbeat sends only a comment, with no event fetch. Disable response buffering for `/api/google/stream`.

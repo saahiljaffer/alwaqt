@@ -1,0 +1,74 @@
+name: alwaqt-home
+services:
+  db:
+    extends:
+      file: compose.yaml
+      service: db
+    ports: !reset []
+    restart: unless-stopped
+    networks: [private]
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://alwaqt:${ALWAQT_DB_PASSWORD:?Use a hex database password}@db:5432/alwaqt
+      APP_ORIGIN: ${APP_ORIGIN:?Set the Netlify custom origin}
+      GOOGLE_WEBHOOK_ORIGIN: ${GOOGLE_WEBHOOK_ORIGIN:?Set the API origin}
+      NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_PUSH_KEY: ${GOOGLE_PUSH_KEY:-}
+      GOOGLE_MAINTENANCE_SECRET: ${GOOGLE_MAINTENANCE_SECRET:-}
+      MIGRATE_ON_START: 'true'
+    networks: [private, edge]
+
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/api/gToH/2026-12-17').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 30s
+      start_period: 15s
+      start_interval: 2s
+      timeout: 5s
+
+  backups:
+    image: postgres:17.11
+    restart: unless-stopped
+    networks: [private]
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${ALWAQT_DB_PASSWORD}
+    volumes:
+      - backups:/backups
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        umask 077
+        while true; do
+          file=/backups/alwaqt-$$(date -u +%F).dump
+          pg_dump -h db -U alwaqt -Fc alwaqt > "$$file.tmp"
+          pg_restore --list "$$file.tmp" > /dev/null
+          mv "$$file.tmp" "$$file"
+          find /backups -name 'alwaqt-*.dump' -mtime +6 -delete
+          sleep 86400
+        done
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    depends_on: [api]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set the named tunnel token}
+    networks: [edge]
+
+networks:
+  private:
+    internal: true
+  edge:
+volumes:
+  data:
+  backups:

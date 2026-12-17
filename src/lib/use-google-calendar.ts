@@ -1,3 +1,4 @@
+import { apiFetch, googleStream } from '@/lib/api'
 import { useEffect, useState } from 'react'
 import { watchCalendarRefresh } from './calendar-refresh'
 import {
@@ -26,7 +27,7 @@ type Session = { account: GoogleAccount; token: Token }
 async function restore(
   signal: AbortSignal,
 ): Promise<Partial<Session> & { enabled: boolean }> {
-  const response = await fetch('/api/google/session', {
+  const response = await apiFetch('/api/google/session', {
     signal,
     cache: 'no-store',
   })
@@ -112,7 +113,7 @@ export function useGoogleSession() {
             callback: async ({ code }) => {
               try {
                 if (!code) throw new Error()
-                const response = await fetch('/api/google/session', {
+                const response = await apiFetch('/api/google/session', {
                   method: 'POST',
                   headers,
                   body: JSON.stringify({ code }),
@@ -181,7 +182,7 @@ export function useGoogleSession() {
     if (managed) {
       setConnecting(true)
       try {
-        const response = await fetch('/api/google/session', {
+        const response = await apiFetch('/api/google/session', {
           method: 'DELETE',
           headers,
         })
@@ -261,7 +262,7 @@ export function useGoogleCalendar(
       return watchCalendarRefresh(() => setRefresh((count) => count + 1), {
         refreshOnReturn: true,
       })
-    const source = new EventSource('/api/google/stream')
+    const source = googleStream()
     source.onmessage = () => setRefresh((count) => count + 1)
     source.onerror = () =>
       setStreamError('Live updates interrupted. Reconnecting…')
@@ -272,7 +273,7 @@ export function useGoogleCalendar(
   useEffect(() => {
     if (!push || !account) return
     const controller = new AbortController()
-    fetch('/api/google/events', {
+    apiFetch('/api/google/events', {
       method: 'POST',
       headers,
       signal: controller.signal,
@@ -319,7 +320,7 @@ export function useGoogleCalendar(
         const params = new URLSearchParams({ subject: account.sub, start, end })
         const mirror =
           push && !pushError
-            ? await fetch('/api/google/events?' + params, {
+            ? await apiFetch(`/api/google/events?${params}`, {
                 cache: 'no-store',
                 signal,
               })

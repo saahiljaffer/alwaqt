@@ -1,3 +1,4 @@
+import { apiFetch } from '@/lib/api'
 import { resolveCentre } from './centres'
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -42,7 +43,7 @@ export function useLocalState(subject: string, token?: string) {
       try {
         do {
           const batch = await outgoing(subject)
-          const response = await fetch('/api/sync', {
+          const response = await apiFetch('/api/sync', {
             method: 'POST',
             headers: {
               Authorization: `Bearer ${token}`,

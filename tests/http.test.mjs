@@ -1,35 +1,74 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { startServer } from '../src/http.mjs'
+import { serve } from '@hono/node-server'
+import { once } from 'node:events'
+import api from '../dist/api/api.js'
 import { readFile } from 'node:fs/promises'
 import ICAL from 'ical.js'
 
-// Use the real HTTP adapter and compiled route tree. Only Google is simulated.
 async function listen(t) {
-  const server = await startServer(0).ready()
-  t.after(() => server.close(true))
+  const server = serve({ fetch: api.fetch, hostname: '127.0.0.1', port: 0 })
+  await once(server, 'listening')
+  t.after(() => {
+    server.close()
+    server.closeAllConnections()
+  })
   const send = globalThis.fetch
-  return (path, init) => send(new URL(path, server.url), init)
+  const base = 'http://127.0.0.1:' + server.address().port
+  return (path, init) => send(new URL(path, base), init)
 }
 
-test('public calendar and subscription aliases retain the original event IDs', async (t) => {
-  const request = await listen(t)
+test('Netlify build contains the public calendar and subscription aliases', async () => {
   const source = await readFile('public/events.ics', 'utf8')
   const calendar = new ICAL.Component(ICAL.parse(source))
   assert.ok(calendar.getAllSubcomponents('vevent').length > 0)
-  for (const path of ['/events.ics', '/events', '/api/ical']) {
-    const feed = await request(path)
-    assert.equal(feed.status, 200)
-    assert.equal(new URL(feed.url).pathname, '/events.ics')
-    assert.match(feed.headers.get('content-type'), /^text\/calendar/)
-    assert.equal(await feed.text(), source)
+  assert.equal(await readFile('dist/web/events.ics', 'utf8'), source)
+  const rules = await readFile('dist/web/_redirects', 'utf8')
+  for (const alias of ['/events', '/api/ical']) {
+    assert.ok(
+      rules
+        .split('\n')
+        .some(
+          (line) => line.split(/\s+/).join(' ') === alias + ' /events.ics 301',
+        ),
+    )
   }
-  assert.equal((await request('/docs')).status, 404)
+  assert.match(
+    await readFile('dist/web/_headers', 'utf8'),
+    /Content-Type: text\/calendar/,
+  )
+})
+
+test('only the configured web origin can read credentialed API responses', async (t) => {
+  const request = await listen(t)
+  const origin = process.env.APP_ORIGIN || 'http://localhost:3001'
+  const preflight = await request('/api/google/session', {
+    method: 'OPTIONS',
+    headers: {
+      origin,
+      'Access-Control-Request-Method': 'DELETE',
+      'Access-Control-Request-Headers': 'x-requested-with,content-type',
+    },
+  })
+  assert.equal(preflight.status, 204)
+  assert.equal(preflight.headers.get('access-control-allow-origin'), origin)
+  assert.match(preflight.headers.get('access-control-allow-methods'), /DELETE/)
+  assert.match(
+    preflight.headers.get('access-control-allow-headers'),
+    /Authorization/i,
+  )
+  const blocked = await request('/api/google/session', {
+    headers: { origin: 'https://other.invalid' },
+  })
+  assert.equal(blocked.headers.get('access-control-allow-origin'), null)
+  const allowed = await request('/api/google/session', { headers: { origin } })
+  assert.equal(allowed.headers.get('access-control-allow-origin'), origin)
+  assert.equal(allowed.headers.get('access-control-allow-credentials'), 'true')
 })
 
 test('calendar, date APIs and unauthenticated routes', async (t) => {
   const request = await listen(t)
-  assert.equal((await request('/?date=2026-12-24&view=Week')).status, 200)
+  assert.equal((await request('/?date=2026-12-24&view=Week')).status, 404)
   const hijri = await request('/api/gToH/2026-12-17')
   assert.equal((await hijri.json()).month, 'Rajab')
   const times = await request('/api/timings/2026-12-17')
@@ -57,7 +96,7 @@ test(
     Object.assign(process.env, {
       DATABASE_URL: db,
       APP_ORIGIN: origin,
-      GOOGLE_WEBHOOK_ORIGIN: origin,
+      GOOGLE_WEBHOOK_ORIGIN: 'https://api.example.invalid',
       GOOGLE_PUSH_KEY: 'ab'.repeat(32),
       GOOGLE_CLIENT_SECRET: 'secret',
       NEXT_PUBLIC_GOOGLE_CLIENT_ID: 'test',
@@ -136,6 +175,11 @@ test(
       headers,
       signal: AbortSignal.timeout(12000),
     })
+    assert.equal(stream.headers.get('access-control-allow-origin'), origin)
+    assert.equal(
+      watch.address,
+      'https://api.example.invalid/api/google/webhook',
+    )
     assert.equal(stream.headers.get('content-type'), 'text/event-stream')
     const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader()
     try {

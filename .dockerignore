@@ -1,0 +1,8 @@
+*
+!package*.json
+!vite.config.mts
+!tsconfig.json
+!src/
+!server.mjs
+!prayertimes.db
+!drizzle/

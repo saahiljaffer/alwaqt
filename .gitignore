@@ -27,7 +27,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 
-# TanStack Start
+# Build output
 /dist/
 /.tanstack/
 

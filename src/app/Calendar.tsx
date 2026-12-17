@@ -1,5 +1,6 @@
 'use client'
 
+import { apiFetch } from '@/lib/api'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/20/solid'
 import { Bars3Icon, XMarkIcon } from '@heroicons/react/24/outline'
@@ -757,7 +758,7 @@ export function Calendar({
       if (loading) return
       loading = true
       try {
-        const response = await fetch(`/api/jaffari?centre=${centre}`, {
+        const response = await apiFetch(`/api/jaffari?centre=${centre}`, {
           signal: controller.signal,
         })
         if (!response.ok) return

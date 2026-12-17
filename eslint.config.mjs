@@ -5,7 +5,6 @@ import imports from 'eslint-plugin-import'
 import ts from 'typescript-eslint'
 
 export default [
-  { ignores: ['src/start/routeTree.gen.ts'] },
   {
     files: ['**/*.{ts,tsx,js,mjs}'],
     languageOptions: { parser: ts.parser },

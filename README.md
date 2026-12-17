@@ -1,6 +1,6 @@
 # Alwaqt
 
-Alwaqt is a local-first Gregorian and Hijri calendar built with React and TanStack Start. Dexie stores offline data. Google Calendar push updates and account sync use PostgreSQL.
+Alwaqt is a local-first Gregorian and Hijri calendar built with React, Vite and TanStack Router. Dexie stores offline data. Google Calendar push updates and account sync run on a dedicated Hono API with PostgreSQL.
 
 ## Run locally
 
@@ -11,7 +11,7 @@ npm ci --ignore-scripts
 npm run dev
 ```
 
-Open [localhost:3001](http://localhost:3001/). For Google sign-in and database setup see [local development and sync](LOCAL_FIRST.md). The existing `NEXT_PUBLIC_GOOGLE_CLIENT_ID` name is retained for compatibility. Set it before building and at runtime. No other Google settings should enter the client bundle.
+Open [localhost:3001](http://localhost:3001/). The same command starts Hono on port 3002. Restart it after editing server code. For Google sign-in and database setup see [local development and sync](LOCAL_FIRST.md). The existing `NEXT_PUBLIC_GOOGLE_CLIENT_ID` name is retained for compatibility. Set it before building and at runtime. No other Google settings should enter the client bundle.
 
 ## Public calendar
 
@@ -19,19 +19,35 @@ Subscribe to `https://<your-host>/events.ics` in [Google Calendar](https://suppo
 
 After editing `src/lib/occasions.mjs` or extending the Hijri table, run `npm run calendar:generate`, review the changes to `public/events.ics` and rebuild. Keep event IDs stable so subscribers retain existing events.
 
-## Production and home hosting
+## Deployment
 
-Run `npm run build`, `npm run lint` and `npm test` before deploying. HTTP tests exercise the compiled server. Set `TEST_DATABASE_URL` to a migrated, disposable local PostgreSQL database to include the integration tests.
+Run `npm run build`, `npm run lint` and `npm test`. Set `TEST_DATABASE_URL` to a migrated, disposable local database for the integration tests.
 
-Run `npm start` in the project directory with the production environment and built assets. The Node server binds to `127.0.0.1:3001` by default. Set `PORT` to change it. Use a service manager to restart the process after reboots.
+### Netlify
 
-A [named Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) can forward a public HTTPS hostname to `http://127.0.0.1:3001` when cloudflared runs on the same machine. Keep PostgreSQL private. Use the production server, never the Vite development server, as the tunnel origin.
+Use a custom HTTPS domain such as `https://calendar.example.com`. Set `VITE_API_ORIGIN=https://api.example.com` and the public `NEXT_PUBLIC_GOOGLE_CLIENT_ID` before building. Keep all secrets on the API host. The two HTTPS origins must share a parent domain for the API's host-only SameSite=Strict cookie. A netlify.app preview paired with an unrelated API domain cannot use that session.
 
-- Set both `APP_ORIGIN` and `GOOGLE_WEBHOOK_ORIGIN` to the public HTTPS origin without a trailing slash. Register that origin with Google OAuth.
-- Allow Google to fetch `/events.ics` and POST to `/api/google/webhook` without an interactive challenge. Keep the webhook's channel-token checks enabled.
-- Bypass CDN caching for `/api/*`. Preserve `text/event-stream` for live updates. [Quick Tunnels do not support SSE](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/).
-- Schedule the maintenance request in [the sync guide](LOCAL_FIRST.md) every 12 hours. Monitor failures, keep the host awake, and back up PostgreSQL and the encryption key separately.
+`netlify.toml` builds only the static site with `npm run build:web` and publishes `dist/web`. The calendar URL uses query parameters. The feed, headers and aliases ship in that directory. Test `/events.ics` and both redirects after deployment.
 
-After deployment, check that the public feed returns HTTP 200 with `Content-Type: text/calendar` and starts with `BEGIN:VCALENDAR`. Verify that a Google Calendar change reaches a signed-in tab without refreshing it.
+### Home server
+
+Use Docker Compose v2.24.4 or newer. Create a private `.env.home.local` with the following settings and the Google values from [the sync guide](LOCAL_FIRST.md). Use a fresh hex password from `openssl rand -hex 24`. Compose assembles DATABASE_URL.
+
+```text
+APP_ORIGIN=https://calendar.example.com
+GOOGLE_WEBHOOK_ORIGIN=https://api.example.com
+ALWAQT_DB_PASSWORD=<hex password>
+TUNNEL_TOKEN=<named tunnel token>
+```
+
+Register APP_ORIGIN as the authorized JavaScript origin in Google OAuth. Point the [named Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) hostname `api.example.com` to `http://api:3002` inside Compose. Disable caching for API traffic and allow the token-verified Google webhook through without an interactive login. Preserve `text/event-stream` for live updates.
+
+```sh
+docker compose -f compose.home.yaml --env-file .env.home.local up -d --build
+```
+
+The API applies migrations on startup. The database and API publish no host ports. The backup service takes a daily PostgreSQL dump in the backups volume and retains about a week. Monitor backup failures, copy dumps to encrypted off-site storage, keep the encryption key separately and test restores. Schedule the maintenance request in the sync guide every 12 hours.
+
+For a standalone API without Docker, run `npm run build:api`, `npm run db:migrate` and `npm start` from the project root. The default binding is `127.0.0.1:3002`. The read-only prayer timetable uses Node's built-in SQLite.
 
 See [LICENSE.md](LICENSE.md) for the original template license.
