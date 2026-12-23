@@ -1,3 +1,4 @@
+import { MoonIcon } from '@heroicons/react/20/solid'
 import { useEffect, useRef, useState } from 'react'
 import { PopoverGroup } from '@headlessui/react'
 import clsx from 'clsx'
@@ -8,6 +9,7 @@ import type { PrayerTimes } from '@/lib/nojumi-prayer-times'
 
 type Column = {
   date: string
+  fast: boolean
   primary: number | null
   secondary: number | null
   events: CalendarEvent[]
@@ -119,14 +121,15 @@ export function TimeGrid({
           {onDay && (
             <div className="grid py-1" style={grid}>
               <div />
-              {columns.map(({ date, primary, secondary }) => (
+              {columns.map(({ date, primary, secondary, fast }) => (
                 <button
                   key={date}
                   type="button"
                   onClick={() => onDay(date)}
-                  aria-label={`Open ${dayjs(date).format('dddd, MMM D, YYYY')}`}
+                  aria-label={`Open ${dayjs(date).format('dddd, MMM D, YYYY')}${fast ? ', recommended fast' : ''}`}
+                  title={fast ? 'Recommended fast' : undefined}
                   aria-current={date === today ? 'date' : undefined}
-                  className="group flex flex-col items-center gap-0.5"
+                  className="group relative flex flex-col items-center gap-0.5"
                 >
                   <span className="text-[10px] font-medium uppercase tracking-wide sm:text-xs">
                     {dayjs(date).format('ddd')}
@@ -141,7 +144,15 @@ export function TimeGrid({
                   >
                     {primary}
                   </span>
-                  <span className="text-[11px]">{secondary}</span>
+                  <span className={clsx('text-[11px]', fast && 'pr-3 sm:pr-0')}>
+                    {secondary}
+                  </span>
+                  {fast && (
+                    <MoonIcon
+                      aria-hidden="true"
+                      className="absolute right-0.5 bottom-0.5 size-3 text-teal-700 sm:right-1 sm:size-3.5"
+                    />
+                  )}
                 </button>
               ))}
             </div>

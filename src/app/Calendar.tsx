@@ -6,6 +6,8 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/20/solid'
 import { Bars3Icon, XMarkIcon } from '@heroicons/react/24/outline'
 import clsx from 'clsx'
+import { MoonIcon } from '@heroicons/react/20/solid'
+import { recommendedFast } from '@/lib/recommended-fasts.mjs'
 import { TimeGrid, prayerEvents } from '@/components/TimeGrid'
 import { displayTime } from '@/lib/nojumi-prayer-times'
 import { NewEvent } from '@/components/NewEvent'
@@ -46,6 +48,7 @@ type PrimaryCalendar = 'hijri' | 'gregorian'
 const primaryCalendarKey = 'alwaqt-primary-calendar'
 
 type Day = {
+  fast?: string
   hijriDay: number | null
   englishDate: string
   isCurrentMonth: boolean
@@ -70,6 +73,7 @@ function generateCalendarArray(
     const hijriDay = date.iDay()
     const events = occasionsOn(date)
     days.push({
+      fast: recommendedFast(date),
       hijriDay: Number.isFinite(hijriDay) ? hijriDay : null,
       englishDate: date.format('YYYY-MM-DD'),
       isCurrentMonth:
@@ -176,7 +180,7 @@ function MonthView({
   }, [startOfMonth, endOfMonth])
   const grid = useRef<HTMLDivElement>(null)
   const firstDateHeader = useRef<HTMLTimeElement>(null)
-  const [eventLineLimit, setEventLineLimit] = useState(0)
+  const [eventSpace, setEventSpace] = useState(0)
   const weekCount = days.length / 7
   const firstGridDate = days[0]?.englishDate
   useEffect(() => {
@@ -190,15 +194,7 @@ function MonthView({
       const gap = Number.parseFloat(getComputedStyle(gridElement).rowGap)
       const weekHeight =
         (gridElement.clientHeight - (weekCount - 1) * gap) / weekCount
-      const eventGap = 0.125
-      const availableHeight =
-        (weekHeight - dateHeader.offsetHeight) / rem - 0.25
-      setEventLineLimit(
-        Math.max(
-          0,
-          Math.floor((availableHeight + eventGap) / (1.25 + eventGap)),
-        ),
-      )
+      setEventSpace((weekHeight - dateHeader.offsetHeight) / rem - 0.25)
     })
     observer.observe(gridElement)
     observer.observe(dateHeader)
@@ -240,7 +236,7 @@ function MonthView({
         </div>
         <div
           ref={grid}
-          className="grid min-h-0 flex-1 auto-rows-[minmax(3.5rem,1fr)] grid-cols-7 gap-px overflow-y-auto bg-slate-200 text-xs text-slate-700"
+          className="grid min-h-0 flex-1 auto-rows-[minmax(4.75rem,1fr)] grid-cols-7 gap-px overflow-y-auto bg-slate-200 text-xs text-slate-700"
         >
           {days.map((day, index) => {
             const personalEvents = eventsOnDay(calendarEvents, day.englishDate)
@@ -264,6 +260,13 @@ function MonthView({
               primaryCalendar === 'hijri' ? day.hijriDay : gregorianDay
             const secondaryDay =
               primaryCalendar === 'hijri' ? gregorianDay : day.hijriDay
+            // Reserve the bottom of marked cells for the crescent.
+            const eventGap = 0.125
+            const availableHeight = eventSpace - (day.fast ? 1 : 0)
+            const eventLineLimit = Math.max(
+              0,
+              Math.floor((availableHeight + eventGap) / (1.25 + eventGap)),
+            )
             const hasOverflow = eventLines.length > eventLineLimit
             const visibleEventCount = hasOverflow
               ? Math.max(0, eventLineLimit - 1)
@@ -289,7 +292,8 @@ function MonthView({
                   aria-haspopup="dialog"
                   aria-label={`${day.isToday ? 'Today, ' : ''}${dayjs(
                     day.englishDate,
-                  ).format('dddd, MMMM Do, YYYY')}, day details`}
+                  ).format('dddd, MMMM Do, YYYY')}${day.fast ? ', recommended fast' : ''}, day details`}
+                  title={day.fast ? 'Recommended fast' : undefined}
                   className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-olive-600 disabled:cursor-default"
                 />
                 <time
@@ -350,6 +354,12 @@ function MonthView({
                     </span>
                   )}
                 </span>
+                {day.fast && (
+                  <MoonIcon
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-1 bottom-1 size-3.5 text-teal-700"
+                  />
+                )}
                 <DayDetails
                   day={day}
                   primaryCalendar={primaryCalendar}
@@ -413,10 +423,24 @@ function DayDetails({
             </button>
           </div>
 
+          <FastDetails fast={day.fast} />
           <Agenda day={day} events={events} prayerTimes={prayerTimes} />
         </PopoverGroup>
       )}
     </PopoverPanel>
+  )
+}
+
+function FastDetails({ fast }: { fast?: string }) {
+  if (!fast) return null
+  return (
+    <details className="my-2 text-sm text-slate-700">
+      <summary className="cursor-pointer font-medium text-teal-800">
+        <MoonIcon aria-hidden="true" className="mr-1 inline size-4 align-text-bottom" />
+        Recommended fast
+      </summary>
+      <p className="mt-2 max-h-48 overflow-y-auto whitespace-pre-line">{fast}</p>
+    </details>
   )
 }
 
@@ -951,6 +975,7 @@ export function Calendar({
         )}
         {view === 'Day' && (
           <div className="border-b border-slate-200 px-3">
+            <FastDetails fast={recommendedFast(date)} />
             <PrayerTracker date={anchorDate} />
           </div>
         )}
@@ -971,6 +996,7 @@ export function Calendar({
               const civil = dayjs(day.englishDate).date()
               return {
                 date: day.englishDate,
+                fast: Boolean(day.fast),
                 primary: isHijri ? day.hijriDay : civil,
                 secondary: isHijri ? civil : day.hijriDay,
                 events: [
