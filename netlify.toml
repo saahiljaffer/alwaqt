@@ -4,3 +4,8 @@
 
 [build.environment]
   NODE_VERSION = "24"
+  # The site uses Vite, even if Netlify still loads the previous Next.js plugin.
+  NETLIFY_NEXT_PLUGIN_SKIP = "true"
+
+[functions.timings]
+  included_files = ["prayertimes.db"]

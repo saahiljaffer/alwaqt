@@ -51,7 +51,7 @@ Run `npm run build`, `npm run lint` and `npm test`. Set `TEST_DATABASE_URL` to a
 
 Use a custom HTTPS domain such as `https://calendar.example.com`. Set `VITE_API_ORIGIN=https://api.example.com` and the public `NEXT_PUBLIC_GOOGLE_CLIENT_ID` before building. Keep all secrets on the API host. The two HTTPS origins must share a parent domain for the API's host-only SameSite=Strict cookie. A netlify.app preview paired with an unrelated API domain cannot use that session.
 
-`netlify.toml` builds only the static site with `npm run build:web` and publishes `dist/web`. The calendar URL uses query parameters. The feed, headers and aliases ship in that directory. Test `/events.ics` and both redirects after deployment.
+`netlify.toml` builds the static site with `npm run build:web` and publishes `dist/web`. The calendar URL uses query parameters. The feed, headers and aliases ship in that directory. The timings function bundles `prayertimes.db` and shares the Hono handlers. After deployment, check the feed aliases and verify that `curl -iL https://calendar.example.com/api/timings` follows a 307 to today’s Toronto date and returns JSON.
 
 ### Home server
 
